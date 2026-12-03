@@ -133,6 +133,8 @@ line=""
 # A note in a provider's popup section that, unlike $note, doesn't dim it on the bar.
 notice=""
 expired_idle=false
+# Whether the provider's weekly limit is used up.
+week_spent=false
 # The output styles that place pace marks.
 pace_styles=""
 popup=""
@@ -158,10 +160,21 @@ in_bar() {
   return 1
 }
 
+# Whether $1 percent used fills its limit.
+spent() {
+  awk -v used="$1" 'BEGIN { exit !(used != "" && used + 0 >= 100) }'
+}
+
 # Adds window $2 (session, weekly, or another kind the bar doesn't show) titled $1, with $3 percent used
 # (or empty when unknown after a passed reset), resetting at $4, if known. A fifth argument, "popup",
 # keeps it off the bar.
 add_window() {
+  # No session can start while the week is used up, so the session has no share left to show, and
+  # no reset that would bring one.
+  if [ "$2" = session ] && $week_spent; then
+    set -- "$1" session "" "" "$5"
+    notice="The weekly limit is used up, so no session can start until the week resets."
+  fi
   title=$(json_escape "$1")
   if [ -z "$3" ]; then
     fraction="0.00"
@@ -274,6 +287,7 @@ add_provider() {
   line=""
   notice=""
   expired_idle=false
+  week_spent=false
   rows=""
   group=""
   account_done
@@ -305,6 +319,13 @@ END
   fi
   [ -n "$json" ] || return 0
   total=$(read_json limits)
+  i=0
+  while [ "$i" -lt "$total" ]; do
+    if [ "$(read_json "limits.$i.kind")" = weekly_all ] && spent "$(read_json "limits.$i.percent")"; then
+      week_spent=true
+    fi
+    i=$((i + 1))
+  done
   # Claude reports no session until one starts, so a session that hasn't started is unused.
   i=0
   while [ "$i" -lt "$total" ] && [ "$(read_json "limits.$i.kind")" != session ]; do i=$((i + 1)); done
@@ -583,6 +604,12 @@ END
   plan=""
   if [ -n "$json" ]; then
     plan=$(read_json plan_type)
+    for window in primary_window secondary_window; do
+      length=$(read_json "rate_limit.$window.limit_window_seconds" 2>/dev/null || true)
+      if [ -n "$length" ] && [ "$length" -ge 86400 ] && spent "$(read_json "rate_limit.$window.used_percent")"; then
+        week_spent=true
+      fi
+    done
     for window in primary_window secondary_window; do
       length=$(read_json "rate_limit.$window.limit_window_seconds" 2>/dev/null || true)
       [ -n "$length" ] || continue
