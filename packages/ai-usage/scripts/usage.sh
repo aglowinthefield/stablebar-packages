@@ -133,8 +133,9 @@ line=""
 # A note in a provider's popup section that, unlike $note, doesn't dim it on the bar.
 notice=""
 expired_idle=false
-# Whether the provider's weekly limit is used up.
+# Whether the provider's weekly limit is used up, and whether paid extra usage carries on past it.
 week_spent=false
+extra_on=false
 # The output styles that place pace marks.
 pace_styles=""
 popup=""
@@ -160,9 +161,10 @@ in_bar() {
   return 1
 }
 
-# Whether $1 percent used fills its limit.
+# Whether $1 percent used fills a limit whose reset at $2, if known, is still to come. A response
+# saved before the reset says nothing about the new window.
 spent() {
-  awk -v used="$1" 'BEGIN { exit !(used != "" && used + 0 >= 100) }'
+  { [ -z "$2" ] || [ "$2" -gt "$now" ]; } && awk -v used="$1" 'BEGIN { exit !(used != "" && used + 0 >= 100) }'
 }
 
 # Adds window $2 (session, weekly, or another kind the bar doesn't show) titled $1, with $3 percent used
@@ -173,7 +175,11 @@ add_window() {
   # no reset that would bring one.
   if [ "$2" = session ] && $week_spent; then
     set -- "$1" session "" "" "$5"
-    notice="The weekly limit is used up, so no session can start until the week resets."
+    if $extra_on; then
+      notice="The weekly limit is used up, so requests use extra usage until the week resets."
+    else
+      notice="The weekly limit is used up, so no session can start until the week resets."
+    fi
   fi
   title=$(json_escape "$1")
   if [ -z "$3" ]; then
@@ -288,6 +294,7 @@ add_provider() {
   notice=""
   expired_idle=false
   week_spent=false
+  extra_on=false
   rows=""
   group=""
   account_done
@@ -297,6 +304,12 @@ add_provider() {
 # share the time left.
 account_done() {
   [ "$pending" -le 1 ] || pending=$((pending - 1))
+}
+
+# When Claude's limit $1 resets, in seconds since 1970, or nothing when the response gives no time.
+claude_resets() {
+  resets_at=$(read_json "limits.$1.resets_at" 2>/dev/null || true)
+  [ -z "$resets_at" ] || date -j -u -f %Y-%m-%dT%H:%M:%S "$(printf '%s' "$resets_at" | cut -c 1-19)" +%s
 }
 
 # Reads the usage of the Claude Code account whose Keychain sign-in is in $json.
@@ -319,9 +332,10 @@ END
   fi
   [ -n "$json" ] || return 0
   total=$(read_json limits)
+  [ "$(read_json extra_usage.is_enabled 2>/dev/null || true)" != true ] || extra_on=true
   i=0
   while [ "$i" -lt "$total" ]; do
-    if [ "$(read_json "limits.$i.kind")" = weekly_all ] && spent "$(read_json "limits.$i.percent")"; then
+    if [ "$(read_json "limits.$i.kind")" = weekly_all ] && spent "$(read_json "limits.$i.percent")" "$(claude_resets "$i")"; then
       week_spent=true
     fi
     i=$((i + 1))
@@ -333,10 +347,7 @@ END
   i=0
   while [ "$i" -lt "$total" ]; do
     used=$(read_json "limits.$i.percent")
-    resets=$(read_json "limits.$i.resets_at" 2>/dev/null || true)
-    if [ -n "$resets" ]; then
-      resets=$(date -j -u -f %Y-%m-%dT%H:%M:%S "$(printf '%s' "$resets" | cut -c 1-19)" +%s)
-    fi
+    resets=$(claude_resets "$i")
     case $(read_json "limits.$i.kind") in
       session) add_window Session session "$used" "$resets" ;;
       weekly_all) add_window Weekly weekly "$used" "$resets" ;;
@@ -345,7 +356,7 @@ END
     i=$((i + 1))
   done
 
-  if [ "$(read_json extra_usage.is_enabled 2>/dev/null || true)" = true ]; then
+  if $extra_on; then
     spent=$(read_json extra_usage.used_credits 2>/dev/null || true)
     limit=$(read_json extra_usage.monthly_limit 2>/dev/null || true)
     # Without a cap above zero, there's no share of it to show.
@@ -606,7 +617,8 @@ END
     plan=$(read_json plan_type)
     for window in primary_window secondary_window; do
       length=$(read_json "rate_limit.$window.limit_window_seconds" 2>/dev/null || true)
-      if [ -n "$length" ] && [ "$length" -ge 86400 ] && spent "$(read_json "rate_limit.$window.used_percent")"; then
+      if [ -n "$length" ] && [ "$length" -ge 86400 ] \
+        && spent "$(read_json "rate_limit.$window.used_percent")" "$(read_json "rate_limit.$window.reset_at" 2>/dev/null || true)"; then
         week_spent=true
       fi
     done
