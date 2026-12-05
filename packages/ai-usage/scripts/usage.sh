@@ -299,11 +299,12 @@ renew_claude_signin() {
   [ -z "$claude_folder" ] || set -- env CLAUDE_CONFIG_DIR="$claude_folder"
   if [ -n "$cli" ] && run_briefly "$@" DISABLE_AUTOUPDATER=1 "$cli" doctor; then
     renewed=$(security find-generic-password -s "$credentials" -w 2>/dev/null || true)
+    new_token=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.accessToken raw -o - - 2>/dev/null || true)
     new_expires=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.expiresAt raw -o - - 2>/dev/null || true)
     case $new_expires in '' | *[!0-9]*) new_expires=0 ;; esac
-    if [ $((new_expires / 1000)) -gt "$now" ]; then
+    if [ -n "$new_token" ] && [ $((new_expires / 1000)) -gt "$now" ]; then
       json=$renewed
-      token=$(read_json claudeAiOauth.accessToken 2>/dev/null || true)
+      token=$new_token
       expires=$new_expires
       rm -f "$refresh_wait"
       return 0
