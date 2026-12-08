@@ -430,10 +430,12 @@ find_antigravity_cli() {
   return 1
 }
 
-# Whether the Antigravity CLI $1 has `agy usage`, which reports the limits; it came in agy 1.5.22.
+# Whether the Antigravity CLI $1 has `agy usage`, which reports the limits; it came in agy 1.5.22. A
+# CLI that doesn't tell its version within 3 seconds counts as one without it.
 has_usage_command() {
-  version=$(cd / && AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version </dev/null 2>/dev/null |
-    sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1) || true
+  run_capped 3 "$CONFIG_DIR/ai-usage-antigravity-cli-version" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version
+  [ "$run_status" = 0 ] || return 1
+  version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' "$CONFIG_DIR/ai-usage-antigravity-cli-version" | head -n 1) || true
   [ -n "$version" ] || return 1
   printf '%s' "$version" | awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 5 || ($2 == 5 && $3 >= 22)))) }'
 }
@@ -645,10 +647,15 @@ if $show_antigravity; then
     groups=command.data.groups name_key=name left_key=remaining_fraction reset_key=reset_time
     antigravity_cli_usage
     # With other providers on, Antigravity hides, as without agy, when agy can't answer and the Keychain
-    # has no sign-in.
-    if [ -z "$json" ] && $both; then
-      read_antigravity_signin
-      [ "$signin_status" != 44 ] || hidden=true
+    # has no sign-in, even with limits saved before. This asks only whether the sign-in is there, not
+    # for the sign-in itself.
+    if [ -n "$note" ] && $both; then
+      signin_status=0
+      security find-generic-password -s gemini -a antigravity >/dev/null 2>&1 || signin_status=$?
+      if [ "$signin_status" = 44 ]; then
+        hidden=true
+        json=""
+      fi
     fi
   else
     host=aicode.googleapis.com saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
@@ -721,14 +728,17 @@ END
             other:*) ;;
             *) continue ;;
           esac
-          # A limit without a share left from 0 to 1 measures nothing to show.
-          left=$(read_json "$at.$left_key" 2>/dev/null || true)
-          awk -v left="$left" 'BEGIN { exit !(left ~ /^([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/ && left + 0 <= 1) }' || continue
-          used=$(awk -v left="$left" 'BEGIN { printf "%.2f", 100 - left * 100 }')
           # A window that hasn't started has no reset time, or agy's 1970-01-01T00:00:00Z.
           resets=$(read_json "$at.$reset_key" 2>/dev/null || true)
           [ -z "$resets" ] || resets=$(epoch "$resets" 2>/dev/null || true)
           [ "${resets:-0}" -gt 0 ] || resets=""
+          left=$(read_json "$at.$left_key" 2>/dev/null || true)
+          # agy and Google may leave out a share left of 0, as JSON from Go and Protocol Buffers drops zero
+          # values: a window under way without one has nothing left.
+          [ -n "$left" ] || [ -z "$resets" ] || [ "$resets" -le "$now" ] || left=0
+          # A limit without a share left from 0 to 1 measures nothing to show.
+          awk -v left="$left" 'BEGIN { exit !(left ~ /^([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/ && left + 0 <= 1) }' || continue
+          used=$(awk -v left="$left" 'BEGIN { printf "%.2f", 100 - left * 100 }')
           # While Antigravity hasn't run on this Mac, a window whose reset time has already passed is unknown.
           if $expired_idle && [ -n "$resets" ] && [ "$resets" -le "$now" ]; then
             used=""
@@ -762,7 +772,7 @@ END
 fi
 
 if [ -z "$bar" ]; then
-  echo "$failures" >&2
+  echo "${failures:-None of Claude Code, Codex and Antigravity is signed in on this Mac.}" >&2
   exit 1
 fi
 

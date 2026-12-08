@@ -7,7 +7,6 @@
   "repository": "https://github.com/Seb-GRAF/stablebar-packages",
   "entry": "config.json",
   "screenshot": "preview.png",
-  "requires": ["agy"],
   "hosts": ["api.anthropic.com", "chatgpt.com", "aicode.googleapis.com", "daily-cloudcode-pa.googleapis.com", "oauth2.googleapis.com"],
   "settings": {
     "claude": {
