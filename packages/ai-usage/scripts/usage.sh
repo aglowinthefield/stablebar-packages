@@ -430,66 +430,97 @@ find_antigravity_cli() {
   return 1
 }
 
-# Asks the local Antigravity CLI (`agy`) to refresh its 1-hour access token in Keychain, using its
-# saved refresh token. Capped to a few seconds and backed off on failure so it never stalls the widget.
-renew_antigravity_signin() {
-  refresh_wait="$CONFIG_DIR/ai-usage-antigravity-refresh-wait"
-  if [ -f "$refresh_wait" ] && [ "$now" -lt "$(cat "$refresh_wait")" ]; then
-    return 1
-  fi
-  refresh_token=$(printf '%s' "$signin" | plutil -extract token.refresh_token raw -o - - 2>/dev/null || true)
-  [ -n "$refresh_token" ] || return 1
-  cli=$(find_antigravity_cli 2>/dev/null || true)
-  [ -n "$cli" ] || return 1
-  left=$((deadline - $(date +%s)))
-  [ "$left" -ge 5 ] || return 1
-  cap=$((left - 2))
-  [ "$cap" -le 6 ] || cap=6
-  (cd / && AGY_CLI_DISABLE_AUTO_UPDATE=true exec "$cli" models) </dev/null >/dev/null 2>&1 &
-  cli_pid=$!
+# Whether the Antigravity CLI $1 has `agy usage`, which reports the limits; it came in agy 1.5.22.
+has_usage_command() {
+  version=$(cd / && AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version </dev/null 2>/dev/null |
+    sed -n 's/^[^0-9]*\([0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\).*/\1/p' | head -n 1) || true
+  [ -n "$version" ] || return 1
+  printf '%s' "$version" | awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 5 || ($2 == 5 && $3 >= 22)))) }'
+}
+
+# Runs a command from /, with nothing on its input, its output in file $2, for at most $1 seconds.
+# $run_status is its exit status, or 124 when it ran out of time and was stopped. The function's error
+# output goes nowhere, so that the shell's own "Terminated" line stays out of the widget's.
+run_capped() {
+  cap=$1 out=$2
+  shift 2
+  (cd / && exec "$@") </dev/null >"$out" 2>/dev/null &
+  run_pid=$!
   ticks=0
-  limit=$((cap * 5))
-  while kill -0 "$cli_pid" 2>/dev/null && [ "$ticks" -lt "$limit" ]; do
+  while kill -0 "$run_pid" 2>/dev/null && [ "$ticks" -lt $((cap * 5)) ]; do
     sleep 0.2
     ticks=$((ticks + 1))
   done
-  cli_status=0
-  if kill -0 "$cli_pid" 2>/dev/null; then
-    kill "$cli_pid" 2>/dev/null || true
+  run_status=0
+  if kill -0 "$run_pid" 2>/dev/null; then
+    kill "$run_pid" 2>/dev/null || true
     grace=0
-    while kill -0 "$cli_pid" 2>/dev/null && [ "$grace" -lt 5 ]; do
+    while kill -0 "$run_pid" 2>/dev/null && [ "$grace" -lt 5 ]; do
       sleep 0.2
       grace=$((grace + 1))
     done
-    if kill -0 "$cli_pid" 2>/dev/null; then
-      kill -9 "$cli_pid" 2>/dev/null || true
-    fi
-    wait "$cli_pid" 2>/dev/null || true
-    cli_status=124
+    kill -0 "$run_pid" 2>/dev/null && kill -9 "$run_pid" 2>/dev/null || true
+    wait "$run_pid" 2>/dev/null || true
+    run_status=124
   else
-    wait "$cli_pid" 2>/dev/null || cli_status=$?
+    wait "$run_pid" 2>/dev/null || run_status=$?
   fi
-  if [ "$cli_status" = 0 ]; then
-    read_antigravity_signin
-    if [ "$signin_status" = 0 ]; then
-      new_token=$(printf '%s' "$signin" | plutil -extract token.access_token raw -o - - 2>/dev/null || true)
-      new_expires=$(epoch "$(printf '%s' "$signin" | plutil -extract token.expiry raw -o - - 2>/dev/null || true)" 2>/dev/null || true)
-      if [ -n "$new_token" ] && [ "$new_token" != "$token" ] && { [ -z "$new_expires" ] || [ "$new_expires" -gt "$now" ]; }; then
-        token=$new_token
-        expires=$new_expires
-        rm -f "$refresh_wait"
-        return 0
-      fi
-    fi
+} 2>/dev/null
+
+# Sets $json to Antigravity's limits as `agy usage --json` reports them, saving them in $saved. agy
+# renews its own sign-in. When it can't answer, $json is the response an earlier run saved, if any,
+# and $note says why. $data_time is when the limits were fetched.
+antigravity_cli_usage() {
+  # A response from the last minute is still current, as in fetch.
+  if [ -f "$saved" ] && [ $((now - $(stat -f %m "$saved"))) -lt 60 ]; then
+    json=$(cat "$saved")
+    data_time=$(stat -f %m "$saved")
+    note=""
+    return
   fi
-  echo $((now + 900)) > "$refresh_wait"
-  return 1
+  left=$((deadline - $(date +%s)))
+  if [ "$left" -lt 3 ]; then
+    use_saved "There was no time left to ask Antigravity's CLI (agy)"
+    return
+  fi
+  share=$((left / pending))
+  [ "$share" -ge 3 ] || share=3
+  [ "$share" -le 12 ] || share=12
+  # agy otherwise keeps a new log for every run in ~/.gemini/antigravity-cli/log; this one holds the last.
+  log="$CONFIG_DIR/ai-usage-antigravity-cli.log"
+  : > "$log"
+  run_capped "$share" "$saved.part" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$antigravity_cli" --log-file "$log" usage --json
+  if [ "$run_status" = 0 ] &&
+    [ "$(plutil -extract status raw -o - "$saved.part" 2>/dev/null)" = SUCCESS ] &&
+    plutil -extract command.data.groups raw -o - "$saved.part" >/dev/null 2>&1; then
+    mv "$saved.part" "$saved"
+    json=$(cat "$saved")
+    data_time=$now
+    note=""
+    return
+  fi
+  rm -f "$saved.part"
+  if [ "$run_status" = 124 ]; then
+    reason="Antigravity's CLI (agy) took too long to answer"
+  else
+    reason="Antigravity's CLI (agy) couldn't get its limits; run agy to check its sign-in"
+  fi
+  use_saved "$reason"
 }
 
-# Antigravity keeps its Google sign-in in the Keychain, as JSON or as "go-keyring-base64:" and the JSON
-# in Base64. With other providers on, a sign-in that can't be read is a note in Antigravity's section.
+# Antigravity's CLI (agy), from 1.5.22, reports the limits itself and renews its own sign-in. Without
+# it, the widget reads Antigravity's Google sign-in from the Keychain, as JSON or as "go-keyring-base64:"
+# and the JSON in Base64. With other providers on, a sign-in that can't be read is a note in
+# Antigravity's section.
+antigravity_cli=""
 signin_problem=""
 if $show_antigravity; then
+  antigravity_cli=$(find_antigravity_cli 2>/dev/null || true)
+  if [ -n "$antigravity_cli" ] && ! has_usage_command "$antigravity_cli"; then
+    antigravity_cli=""
+  fi
+fi
+if $show_antigravity && [ -z "$antigravity_cli" ]; then
   read_antigravity_signin
   status=$signin_status
   if [ "$status" = 44 ] && $both; then
@@ -600,48 +631,52 @@ fi
 
 # Antigravity groups the models that share limits, such as Gemini Models and Claude and GPT models,
 # each with a 5-hour and a weekly limit. The bar shows the group the setting names, and the popup every
-# group. Google access tokens last an hour; when expired, try renewing through the local CLI first,
-# and otherwise show the last saved limits calmly while Antigravity is idle.
+# group. agy reports them when installed. Otherwise the widget asks Google with Antigravity's sign-in,
+# whose access token lasts an hour and only Antigravity renews: once it has expired, the widget shows
+# the last saved limits calmly while Antigravity is idle.
 if $show_antigravity; then
-  provider=Antigravity app=Antigravity brand=antigravity host=aicode.googleapis.com saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+  provider=Antigravity app=Antigravity brand=antigravity
   limits=$ANTIGRAVITY
   plan=""
   expired_idle=false
-  if [ -n "$signin_problem" ]; then
-    json="" note=$signin_problem
+  hidden=false
+  if [ -n "$antigravity_cli" ]; then
+    host=agy saved="$CONFIG_DIR/ai-usage-antigravity-cli.json"
+    groups=command.data.groups name_key=name left_key=remaining_fraction reset_key=reset_time
+    antigravity_cli_usage
+    # With other providers on, Antigravity hides, as without agy, when agy can't answer and the Keychain
+    # has no sign-in.
+    if [ -z "$json" ] && $both; then
+      read_antigravity_signin
+      [ "$signin_status" != 44 ] || hidden=true
+    fi
   else
-    json=$signin
-    token=$(read_json token.access_token)
-    # An expiry that's missing or unreadable is unknown: the request then tells whether it still works.
-    expires=$(epoch "$(read_json token.expiry 2>/dev/null || true)" 2>/dev/null || true)
-    renewed=false
-    if [ -n "$expires" ] && [ "$expires" -le "$now" ]; then
-      if renew_antigravity_signin; then
-        renewed=true
-      elif [ -f "$saved" ]; then
-        json=$(cat "$saved")
-        data_time=$(stat -f %m "$saved")
-        since=$(when_time "$data_time")
-        expired_idle=true
-        if [ $((now - data_time)) -lt 18000 ]; then
-          note=""
-          notice="Antigravity hasn't run on this Mac since $since. Open Antigravity to refresh."
+    host=aicode.googleapis.com saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+    groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
+    if [ -n "$signin_problem" ]; then
+      json="" note=$signin_problem
+    else
+      json=$signin
+      token=$(read_json token.access_token)
+      # An expiry that's missing or unreadable is unknown: the request then tells whether it still works.
+      expires=$(epoch "$(read_json token.expiry 2>/dev/null || true)" 2>/dev/null || true)
+      if [ -n "$expires" ] && [ "$expires" -le "$now" ]; then
+        if [ -f "$saved" ]; then
+          json=$(cat "$saved")
+          data_time=$(stat -f %m "$saved")
+          since=$(when_time "$data_time")
+          expired_idle=true
+          if [ $((now - data_time)) -lt 18000 ]; then
+            note=""
+            notice="Antigravity hasn't run on this Mac since $since. Open Antigravity to refresh."
+          else
+            note="Antigravity hasn't run on this Mac since $since; open Antigravity to refresh."
+          fi
         else
-          note="Antigravity hasn't run on this Mac since $since; open Antigravity to refresh."
+          json=""
+          note="Antigravity's sign-in has expired; open Antigravity to renew it."
         fi
       else
-        json=""
-        note="Antigravity's sign-in has expired; open Antigravity to renew it."
-      fi
-    fi
-    if ! $expired_idle && [ -n "$json" ]; then
-      fetch_status=""
-      fetch "https://aicode.googleapis.com/v1alpha/remote:getUserQuotaSummary" <<END
-Authorization: Bearer $token
-User-Agent: antigravity
-END
-      # If the token was rejected while its expiry was unknown, renew once through the CLI and retry.
-      if ! $renewed && [ -z "$expires" ] && { [ "$fetch_status" = 401 ] || [ "$fetch_status" = 403 ]; } && renew_antigravity_signin; then
         fetch "https://aicode.googleapis.com/v1alpha/remote:getUserQuotaSummary" <<END
 Authorization: Bearer $token
 User-Agent: antigravity
@@ -650,7 +685,6 @@ END
     fi
   fi
   if [ -n "$json" ]; then
-    groups=summary.response.groups
     total=$(read_json "$groups" 2>/dev/null || echo 0)
     case $total in '' | *[!0-9]*) total=0 ;; esac
     # The group on the bar: the first whose name starts with the setting's, such as "Gemini".
@@ -658,20 +692,20 @@ END
     shown=""
     g=0
     while [ "$g" -lt "$total" ]; do
-      models=$(read_json "$groups.$g.displayName" 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)
+      models=$(read_json "$groups.$g.$name_key" 2>/dev/null | tr '[:upper:]' '[:lower:]' || true)
       case $models in "$wanted"*) shown=$g && break ;; esac
       g=$((g + 1))
     done
     if [ -z "$shown" ] && [ "$total" -gt 0 ]; then
       shown=0
-      notice="${notice:+$notice }Antigravity lists no $ANTIGRAVITY_MODELS models, so the bar shows $(read_json "$groups.0.displayName" 2>/dev/null || printf 'its first group')."
+      notice="${notice:+$notice }Antigravity lists no $ANTIGRAVITY_MODELS models, so the bar shows $(read_json "$groups.0.$name_key" 2>/dev/null || printf 'its first group')."
     fi
     # The tooltip names the group the bar shows.
-    models=$(read_json "$groups.${shown:-0}.displayName" 2>/dev/null | sed 's/ [Mm]odels$//' || true)
+    models=$(read_json "$groups.${shown:-0}.$name_key" 2>/dev/null | sed 's/ [Mm]odels$//' || true)
     provider="Antigravity${models:+ ($(json_escape "$models"))}"
     g=0
     while [ "$g" -lt "$total" ]; do
-      models=$(read_json "$groups.$g.displayName" 2>/dev/null | sed 's/ [Mm]odels$//' || true)
+      models=$(read_json "$groups.$g.$name_key" 2>/dev/null | sed 's/ [Mm]odels$//' || true)
       buckets=$(read_json "$groups.$g.buckets" 2>/dev/null || echo 0)
       case $buckets in '' | *[!0-9]*) buckets=0 ;; esac
       # The session first and the week second, as for Claude and Codex, then any other limit.
@@ -688,12 +722,13 @@ END
             *) continue ;;
           esac
           # A limit without a share left from 0 to 1 measures nothing to show.
-          left=$(read_json "$at.remainingFraction" 2>/dev/null || true)
+          left=$(read_json "$at.$left_key" 2>/dev/null || true)
           awk -v left="$left" 'BEGIN { exit !(left ~ /^([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/ && left + 0 <= 1) }' || continue
           used=$(awk -v left="$left" 'BEGIN { printf "%.2f", 100 - left * 100 }')
-          # A window that hasn't started has no reset time.
-          resets=$(read_json "$at.resetTime" 2>/dev/null || true)
+          # A window that hasn't started has no reset time, or agy's 1970-01-01T00:00:00Z.
+          resets=$(read_json "$at.$reset_key" 2>/dev/null || true)
           [ -z "$resets" ] || resets=$(epoch "$resets" 2>/dev/null || true)
+          [ "${resets:-0}" -gt 0 ] || resets=""
           # While Antigravity hasn't run on this Mac, a window whose reset time has already passed is unknown.
           if $expired_idle && [ -n "$resets" ] && [ "$resets" -le "$now" ]; then
             used=""
@@ -705,7 +740,7 @@ END
           case $window in
             5h) add_window "${models:+$models · }Session" session "$used" "$resets" "$where" ;;
             weekly) add_window "${models:+$models · }Weekly" weekly "$used" "$resets" "$where" ;;
-            *) add_window "${models:+$models · }$(read_json "$at.displayName" 2>/dev/null || printf Limit)" group "$used" "$resets" ;;
+            *) add_window "${models:+$models · }$(read_json "$at.$name_key" 2>/dev/null || printf Limit)" group "$used" "$resets" ;;
           esac
         done
       done
@@ -719,7 +754,11 @@ END
       notice="${notice:+$notice }Antigravity reported none of the limits the bar shows."
     fi
   fi
-  add_provider antigravity Antigravity "" ""
+  if $hidden; then
+    account_done
+  else
+    add_provider antigravity Antigravity "" ""
+  fi
 fi
 
 if [ -z "$bar" ]; then
