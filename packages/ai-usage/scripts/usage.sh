@@ -646,6 +646,12 @@ if $show_antigravity; then
     host=agy saved="$CONFIG_DIR/ai-usage-antigravity-cli.json"
     groups=command.data.groups name_key=name left_key=remaining_fraction reset_key=reset_time
     antigravity_cli_usage
+    # Until agy first answers, the limits saved from Google by an earlier version stand in.
+    if [ -z "$json" ] && [ -f "$CONFIG_DIR/ai-usage-antigravity-quota.json" ]; then
+      saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+      groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
+      use_saved "${note%.}"
+    fi
     # With other providers on, Antigravity hides, as without agy, when agy can't answer and the Keychain
     # has no sign-in, even with limits saved before. This asks only whether the sign-in is there, not
     # for the sign-in itself.
