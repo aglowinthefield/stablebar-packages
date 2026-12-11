@@ -171,13 +171,14 @@ spent() {
 # (or empty when unknown after a passed reset), resetting at $4, if known. A fifth argument, "popup",
 # keeps it off the bar.
 add_window() {
-  # No session can start while the week is used up, so the session has no share left to show, and
-  # no reset that would bring one.
+  # With the week used up, requests go on only through extra usage, and the session it reports stays
+  # real. Without extra usage no session can start, so the session has no share left to show, and no
+  # reset that would bring one.
   if [ "$2" = session ] && $week_spent; then
-    set -- "$1" session "" "" "$5"
     if $extra_on; then
       notice="The weekly limit is used up, so requests use extra usage until the week resets."
     else
+      set -- "$1" session "" "" "$5"
       notice="The weekly limit is used up, so no session can start until the week resets."
     fi
   fi
@@ -332,7 +333,15 @@ END
   fi
   [ -n "$json" ] || return 0
   total=$(read_json limits)
-  [ "$(read_json extra_usage.is_enabled 2>/dev/null || true)" != true ] || extra_on=true
+  extra_enabled=$(read_json extra_usage.is_enabled 2>/dev/null || true)
+  extra_spent=$(read_json extra_usage.used_credits 2>/dev/null || true)
+  extra_limit=$(read_json extra_usage.monthly_limit 2>/dev/null || true)
+  # Extra usage carries requests past the weekly limit until its monthly cap, when it has one above
+  # zero, is spent.
+  if [ "$extra_enabled" = true ] &&
+    awk -v spent="$extra_spent" -v limit="$extra_limit" 'BEGIN { exit !(limit + 0 <= 0 || spent + 0 < limit + 0) }'; then
+    extra_on=true
+  fi
   i=0
   while [ "$i" -lt "$total" ]; do
     if [ "$(read_json "limits.$i.kind")" = weekly_all ] && spent "$(read_json "limits.$i.percent")" "$(claude_resets "$i")"; then
@@ -356,9 +365,8 @@ END
     i=$((i + 1))
   done
 
-  if $extra_on; then
-    spent=$(read_json extra_usage.used_credits 2>/dev/null || true)
-    limit=$(read_json extra_usage.monthly_limit 2>/dev/null || true)
+  if [ "$extra_enabled" = true ]; then
+    spent=$extra_spent limit=$extra_limit
     # Without a cap above zero, there's no share of it to show.
     if [ -n "$spent" ] && awk -v limit="$limit" 'BEGIN { exit !(limit > 0) }'; then
       currency=$(json_escape "$(read_json extra_usage.currency)")
