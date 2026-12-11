@@ -38,16 +38,22 @@ jobs:
         run: ./scripts/check-listing.sh
       - name: Test the scripts
         run: ./scripts/test.sh
+      # The follow-up workflow runs the default branch's copy of .github/scripts, so a change to it
+      # is tested here before it merges.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - name: Test the workflow scripts
+        run: node --test .github/scripts/*.test.mjs
       - name: Check versions
         if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: ./scripts/check-versions.sh "$BASE"
+        # The checkout is the pull request merged into the base branch, so HEAD^1 is the base it
+        # merges into. The event's base.sha can be older, which counted the base branch's newer
+        # commits as part of the pull request.
+        run: ./scripts/check-versions.sh HEAD^1
       - name: Check one package per pull request
         if: github.event_name == 'pull_request'
-        env:
-          BASE: ${{ github.event.pull_request.base.sha }}
-        run: ./scripts/check-one-package.sh "$BASE"
+        run: ./scripts/check-one-package.sh HEAD^1
 
   # Checks every package against the newest StableBar and against its latest release, the version
   # most people install the store's packages into. A package that needs a newer StableBar than the
