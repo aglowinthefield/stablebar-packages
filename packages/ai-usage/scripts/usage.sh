@@ -339,7 +339,7 @@ END
   # Extra usage carries requests past the weekly limit until its monthly cap, when it has one above
   # zero, is spent.
   if [ "$extra_enabled" = true ] &&
-    awk -v spent="$extra_spent" -v limit="$extra_limit" 'BEGIN { exit !(limit + 0 <= 0 || (spent != "" && spent + 0 < limit + 0)) }';
+    awk -v spent="$extra_spent" -v limit="$extra_limit" 'BEGIN { exit !(limit + 0 <= 0 || (spent != "" && spent + 0 < limit + 0)) }'; then
     extra_on=true
   fi
   i=0
