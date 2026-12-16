@@ -1,0 +1,11 @@
+{
+  "id": "workstation",
+  "name": "Workstation",
+  "version": "1.0.0",
+  "kind": "theme",
+  "entry": "config.json",
+  "description": "A 90s workstation desktop: beveled gray keys on a teal strip, a navy focused workspace and a sunken clock, set in Tahoma. Graphite in dark.",
+  "author": "alexandrebucci",
+  "minimumVersion": "0.22.0",
+  "screenshot": "preview.png"
+}
