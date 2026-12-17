@@ -46,13 +46,14 @@ fi
 
 status=$("$PACKAGE_DIR/scripts/tailscale.sh" status --json --peers=false 2> /dev/null || true)
 # BackendState is Running, Starting, Stopped, NeedsLogin or NeedsMachineAuth; missing when
-# Tailscale isn't running.
-state=$(printf '%s' "$status" | plutil -extract BackendState raw -o - - 2> /dev/null || true)
+# Tailscale isn't running. plutil before macOS 26 prints its errors to stdout, so its exit status
+# decides.
+state=$(printf '%s' "$status" | plutil -extract BackendState raw -o - - 2> /dev/null) || state=""
 
 # The IPv4 address among TailscaleIPs, such as ["100.101.102.103","fd7a:115c:a1e0::1"].
 ip=""
 if [ "$state" = Running ]; then
-  ips=$(printf '%s' "$status" | plutil -extract TailscaleIPs json -o - - 2> /dev/null || true)
+  ips=$(printf '%s' "$status" | plutil -extract TailscaleIPs json -o - - 2> /dev/null) || ips=""
   rest=${ips#\[}
   rest=${rest%]}
   while [ -n "$rest" ]; do
