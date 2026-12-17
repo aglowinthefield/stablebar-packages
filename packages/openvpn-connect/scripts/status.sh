@@ -4,8 +4,12 @@ set -e
 # The user's own temporary folder, which no one else can write to, unlike /tmp.
 dir=${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR)}
 # The popup runs "status.sh open" as it opens and "status.sh close" as it closes. While it's open,
-# the widget follows the traffic every 2 seconds, as it does while the bar shows the speeds.
-open="$dir/stablebar-openvpn-connect-$NAME.open"
+# the widget follows the traffic every 2 seconds, as it does while the bar shows the speeds. The
+# marker is named after the bar's configuration too, so another bar with this widget can't close
+# its popup. STABLEBAR_CONFIG arrived in StableBar 0.18.0.
+bar=$(printf '%s' "${STABLEBAR_CONFIG:-${CONFIG_DIR:-}}" | cksum)
+bar=${bar%% *}
+open="$dir/stablebar-openvpn-connect-$bar-$NAME.open"
 case ${1:-} in
   open)
     : > "$open"
