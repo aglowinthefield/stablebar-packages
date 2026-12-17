@@ -9,9 +9,13 @@
 
 # The user's own temporary folder, which no one else can write to, unlike /tmp.
 dir=${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR)}
-open="$dir/stablebar-tailscale-$NAME.open"
+# Named after the bar's configuration too, so another bar with this widget can't close its popup.
+# STABLEBAR_CONFIG arrived in StableBar 0.18.0.
+bar=$(printf '%s' "${STABLEBAR_CONFIG:-${CONFIG_DIR:-}}" | cksum)
+bar=${bar%% *}
+open="$dir/stablebar-tailscale-$bar-$NAME.open"
 # The details status.js read last, after a line with the status and IP they were read with.
-cache="$dir/stablebar-tailscale-$NAME.json"
+cache="$dir/stablebar-tailscale-$bar-$NAME.json"
 # The details name the devices and their IPs.
 umask 077
 
@@ -35,7 +39,9 @@ if [ -f "$open" ]; then
   details=$(osascript -l JavaScript "$PACKAGE_DIR/scripts/status.js" 2> /dev/null || true)
   case $details in
     *"$nl{"*"}")
-      printf '%s\n' "$details" > "$cache"
+      # Replaced whole, so a run reading it never sees half of it.
+      printf '%s\n' "$details" > "$cache.$$"
+      mv -f "$cache.$$" "$cache"
       json=${details#*"$nl"}
       # Every 5 seconds while the popup shows them.
       printf '%s,"interval":5}\n' "${json%\}}"
