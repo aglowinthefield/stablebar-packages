@@ -1,0 +1,11 @@
+{
+  "id": "pocket-4-shades",
+  "name": "Pocket 4-Shades",
+  "version": "1.0.0",
+  "kind": "theme",
+  "entry": "config.json",
+  "description": "Four shades of olive green from early handheld screens: square pixel keys with a hard offset shadow, set in Silom, pale in light and dark in dark.",
+  "author": "alexandrebucci",
+  "minimumVersion": "0.22.0",
+  "screenshot": "preview.png"
+}
