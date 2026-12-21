@@ -123,16 +123,19 @@ use_saved() {
 # StableBar releases without STABLEBAR_STATE_DIR keep the saved responses beside the configuration.
 state_dir=${STABLEBAR_STATE_DIR:-$CONFIG_DIR}
 # Versions before 1.6.2 always did, so their files move, with the copies iCloud Drive made of them. Once
-# this Mac has files of its own, those beside the configuration are another Mac's.
-set -- "$state_dir"/ai-usage-*
-if [ ! -e "$1" ]; then
+# all have, files beside the configuration are another Mac's; a move cut short carries on next time.
+moved="$state_dir/ai-usage-moved"
+if [ "$state_dir" != "$CONFIG_DIR" ] && [ ! -e "$moved" ]; then
+  complete=true
   for earlier in "$CONFIG_DIR"/ai-usage-claude* "$CONFIG_DIR"/ai-usage-codex* "$CONFIG_DIR"/ai-usage-antigravity-*; do
     case $earlier in
-      *.json | *-wait | *.log | *-version) mv "$earlier" "$state_dir/" 2>/dev/null || true ;;
+      *.json | *-wait | *.log | *-version)
+        [ -e "$state_dir/${earlier##*/}" ] || mv "$earlier" "$state_dir/" 2>/dev/null || complete=false
+        ;;
     esac
   done
+  ! $complete || : > "$moved"
 fi
-set --
 
 now=$(date +%s)
 deadline=$((now + 25))
