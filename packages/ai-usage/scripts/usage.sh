@@ -120,6 +120,20 @@ use_saved() {
   fi
 }
 
+# StableBar releases without STABLEBAR_STATE_DIR keep the saved responses beside the configuration.
+state_dir=${STABLEBAR_STATE_DIR:-$CONFIG_DIR}
+# Versions before 1.6.2 always did, so their files move, with the copies iCloud Drive made of them. Once
+# this Mac has files of its own, those beside the configuration are another Mac's.
+set -- "$state_dir"/ai-usage-*
+if [ ! -e "$1" ]; then
+  for earlier in "$CONFIG_DIR"/ai-usage-claude* "$CONFIG_DIR"/ai-usage-codex* "$CONFIG_DIR"/ai-usage-antigravity-*; do
+    case $earlier in
+      *.json | *-wait | *.log | *-version) mv "$earlier" "$state_dir/" 2>/dev/null || true ;;
+    esac
+  done
+fi
+set --
+
 now=$(date +%s)
 deadline=$((now + 25))
 # The next refresh, in seconds, from a choice such as "Every 5 minutes".
@@ -473,9 +487,9 @@ find_antigravity_cli() {
 # Whether the Antigravity CLI $1 has `agy usage`, which reports the limits; it came in agy 1.5.22. A
 # CLI that doesn't tell its version within 3 seconds counts as one without it.
 has_usage_command() {
-  run_capped 3 "$CONFIG_DIR/ai-usage-antigravity-cli-version" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version
+  run_capped 3 "$state_dir/ai-usage-antigravity-cli-version" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version
   [ "$run_status" = 0 ] || return 1
-  version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' "$CONFIG_DIR/ai-usage-antigravity-cli-version" | head -n 1) || true
+  version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' "$state_dir/ai-usage-antigravity-cli-version" | head -n 1) || true
   [ -n "$version" ] || return 1
   printf '%s' "$version" | awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 5 || ($2 == 5 && $3 >= 22)))) }'
 }
@@ -529,7 +543,7 @@ antigravity_cli_usage() {
   [ "$share" -ge 3 ] || share=3
   [ "$share" -le 12 ] || share=12
   # agy otherwise keeps a new log for every run in ~/.gemini/antigravity-cli/log; this one holds the last.
-  log="$CONFIG_DIR/ai-usage-antigravity-cli.log"
+  log="$state_dir/ai-usage-antigravity-cli.log"
   : > "$log"
   run_capped "$share" "$saved.part" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$antigravity_cli" --log-file "$log" usage --json
   if [ "$run_status" = 0 ] &&
@@ -593,7 +607,7 @@ done
 [ "$pending" -ge 1 ] || pending=1
 
 if $show_claude; then
-  provider=Claude app="Claude Code" brand=claude host=api.anthropic.com saved="$CONFIG_DIR/ai-usage-claude$main_suffix.json"
+  provider=Claude app="Claude Code" brand=claude host=api.anthropic.com saved="$state_dir/ai-usage-claude$main_suffix.json"
   limits=$CLAUDE
   json=$credentials
   claude_usage
@@ -620,7 +634,7 @@ while IFS= read -r entry; do
   case $seen in *"[$suffix]"*) account_done; continue ;; esac
   seen="${seen}[$suffix]"
   heading=${name:-$written}
-  provider="Claude $(json_escape "$heading")" app="Claude Code" brand=claude host=api.anthropic.com saved="$CONFIG_DIR/ai-usage-claude$suffix.json"
+  provider="Claude $(json_escape "$heading")" app="Claude Code" brand=claude host=api.anthropic.com saved="$state_dir/ai-usage-claude$suffix.json"
   limits=$CLAUDE
   plan=""
   status=0
@@ -639,7 +653,7 @@ $extras
 END
 
 if $show_codex; then
-  provider=Codex app=Codex brand=codex host=chatgpt.com saved="$CONFIG_DIR/ai-usage-codex.json"
+  provider=Codex app=Codex brand=codex host=chatgpt.com saved="$state_dir/ai-usage-codex.json"
   limits=$CODEX
   json=$(cat "$HOME/.codex/auth.json")
   token=$(read_json tokens.access_token 2>/dev/null || true)
@@ -690,12 +704,12 @@ if $show_antigravity; then
   expired_idle=false
   hidden=false
   if [ -n "$antigravity_cli" ]; then
-    host=agy saved="$CONFIG_DIR/ai-usage-antigravity-cli.json"
+    host=agy saved="$state_dir/ai-usage-antigravity-cli.json"
     groups=command.data.groups name_key=name left_key=remaining_fraction reset_key=reset_time
     antigravity_cli_usage
     # Until agy first answers, the limits saved from Google by an earlier version stand in.
-    if [ -z "$json" ] && [ -f "$CONFIG_DIR/ai-usage-antigravity-quota.json" ]; then
-      saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+    if [ -z "$json" ] && [ -f "$state_dir/ai-usage-antigravity-quota.json" ]; then
+      saved="$state_dir/ai-usage-antigravity-quota.json"
       groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
       use_saved "${note%.}"
     fi
@@ -711,7 +725,7 @@ if $show_antigravity; then
       fi
     fi
   else
-    host=aicode.googleapis.com saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+    host=aicode.googleapis.com saved="$state_dir/ai-usage-antigravity-quota.json"
     groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
     if [ -n "$signin_problem" ]; then
       json="" note=$signin_problem
