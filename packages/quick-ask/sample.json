@@ -1,0 +1,394 @@
+{
+  "states": [
+    {
+      "name": "Chat",
+      "outputs": {
+        "quick-ask": {
+          "text": "",
+          "icon": "sparkles",
+          "fields": {
+            "agent": "claude",
+            "chat": "1",
+            "history": "",
+            "conversation": "1",
+            "running": "",
+            "hasHistory": "1",
+            "noHistory": ""
+          },
+          "lists": {
+            "turns": [
+              {
+                "question": "How do I undo my last commit but keep the changes?",
+                "answer": "Reset the branch one commit back and leave your files alone:\n\n```\ngit reset --soft HEAD~1\n```\n\nThe changes stay **staged**, ready to commit again. Use `--mixed` instead to unstage them too.",
+                "status": "",
+                "thoughts": "",
+                "note": "",
+                "copy": "\"$PACKAGE_DIR/scripts/ask.sh\" copy 0",
+                "retry": "",
+                "actions": "1"
+              },
+              {
+                "question": "And if I already pushed it?",
+                "answer": "Then don't rewrite history others may have pulled. Add a commit that undoes it:\n\n```\ngit revert HEAD\ngit push\n```",
+                "status": "",
+                "thoughts": "",
+                "note": "",
+                "copy": "\"$PACKAGE_DIR/scripts/ask.sh\" copy 1",
+                "retry": "\"$PACKAGE_DIR/scripts/ask.sh\" retry",
+                "actions": "1"
+              }
+            ],
+            "agents": [
+              {
+                "value": "claude",
+                "title": "Claude Code",
+                "icon": "sparkle",
+                "detail": "Runs ~/.local/bin/claude without tools.",
+                "option": "sonnet",
+                "level": "medium",
+                "levelsTitle": "Effort"
+              },
+              {
+                "value": "codex",
+                "title": "Codex",
+                "icon": "curlybraces",
+                "detail": "Runs /opt/homebrew/bin/codex in a read-only sandbox.",
+                "option": "",
+                "level": "medium",
+                "levelsTitle": "Effort"
+              }
+            ],
+            "models": [
+              {"value": "", "title": "Default", "detail": "Your Claude Code default", "group": "claude"},
+              {
+                "value": "fable",
+                "title": "Fable",
+                "detail": "The most capable, for the hardest questions",
+                "group": "claude"
+              },
+              {"value": "opus", "title": "Opus", "detail": "Deep reasoning for hard problems", "group": "claude"},
+              {
+                "value": "sonnet",
+                "title": "Sonnet",
+                "detail": "Fast and smart for everyday questions",
+                "group": "claude"
+              },
+              {"value": "haiku", "title": "Haiku", "detail": "The quickest answers", "group": "claude"},
+              {"group": "codex", "value": "", "title": "Default", "detail": "Your Codex default"}
+            ],
+            "efforts": [
+              {"group": "claude", "value": "instant", "title": "Instant"},
+              {"group": "claude", "value": "low", "title": "Low"},
+              {"group": "claude", "value": "medium", "title": "Medium"},
+              {"group": "claude", "value": "high", "title": "High"},
+              {"group": "claude", "value": "xhigh", "title": "Extra high"},
+              {"group": "claude", "value": "max", "title": "Max"},
+              {"group": "codex", "value": "low", "title": "Low"},
+              {"group": "codex", "value": "medium", "title": "Medium"},
+              {"group": "codex", "value": "high", "title": "High"},
+              {"group": "codex", "value": "xhigh", "title": "Extra high"}
+            ],
+            "stars": [],
+            "history": [
+              {
+                "title": "How do I undo my last commit but keep the changes?",
+                "detail": "Claude Code · Sonnet · 2 questions · 3 min ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792573080-18211'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792573080-18211'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792573080-18211'"
+              },
+              {
+                "title": "Convert 72 °F to Celsius",
+                "detail": "Claude Code · Haiku · 1 question · 48 min ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792570380-2957'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792570380-2957'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792570380-2957'"
+              },
+              {
+                "title": "Regex for a Swiss phone number",
+                "detail": "Codex · Default · 3 questions · 2 h ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792565460-30714'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792565460-30714'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792565460-30714'"
+              },
+              {
+                "title": "Why does my Dockerfile rebuild every layer?",
+                "detail": "Claude Code · Opus · 4 questions · 20 Oct",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792403700-9102'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792403700-9102'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792403700-9102'"
+              },
+              {
+                "title": "A polite way to decline a meeting",
+                "detail": "Claude Code · Sonnet · 1 question · 18 Oct",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792236060-22640'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792236060-22640'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792236060-22640'"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Thinking",
+      "outputs": {
+        "quick-ask": {
+          "text": "",
+          "icon": "ellipsis.bubble.fill",
+          "fields": {
+            "agent": "claude",
+            "chat": "1",
+            "history": "",
+            "conversation": "1",
+            "running": "1",
+            "hasHistory": "1",
+            "noHistory": ""
+          },
+          "lists": {
+            "turns": [
+              {
+                "question": "How do I undo my last commit but keep the changes?",
+                "answer": "Reset the branch one commit back and leave your files alone:\n\n```\ngit reset --soft HEAD~1\n```\n\nThe changes stay **staged**, ready to commit again. Use `--mixed` instead to unstage them too.",
+                "status": "",
+                "thoughts": "",
+                "note": "",
+                "copy": "\"$PACKAGE_DIR/scripts/ask.sh\" copy 0",
+                "retry": "",
+                "actions": "1"
+              },
+              {
+                "question": "And if I already pushed it?",
+                "answer": "",
+                "status": "Thinking",
+                "thoughts": "The user already pushed the commit, so a reset would need a force push and could break a teammate's checkout. git revert adds a new commit that undoes it, which is safe on a shared branch…",
+                "note": "",
+                "copy": "",
+                "retry": "",
+                "actions": ""
+              }
+            ],
+            "agents": [
+              {
+                "value": "claude",
+                "title": "Claude Code",
+                "icon": "sparkle",
+                "detail": "Runs ~/.local/bin/claude without tools.",
+                "option": "sonnet",
+                "level": "medium",
+                "levelsTitle": "Effort"
+              },
+              {
+                "value": "codex",
+                "title": "Codex",
+                "icon": "curlybraces",
+                "detail": "Runs /opt/homebrew/bin/codex in a read-only sandbox.",
+                "option": "",
+                "level": "medium",
+                "levelsTitle": "Effort"
+              }
+            ],
+            "models": [
+              {"value": "", "title": "Default", "detail": "Your Claude Code default", "group": "claude"},
+              {
+                "value": "fable",
+                "title": "Fable",
+                "detail": "The most capable, for the hardest questions",
+                "group": "claude"
+              },
+              {"value": "opus", "title": "Opus", "detail": "Deep reasoning for hard problems", "group": "claude"},
+              {
+                "value": "sonnet",
+                "title": "Sonnet",
+                "detail": "Fast and smart for everyday questions",
+                "group": "claude"
+              },
+              {"value": "haiku", "title": "Haiku", "detail": "The quickest answers", "group": "claude"},
+              {"group": "codex", "value": "", "title": "Default", "detail": "Your Codex default"}
+            ],
+            "efforts": [
+              {"group": "claude", "value": "instant", "title": "Instant"},
+              {"group": "claude", "value": "low", "title": "Low"},
+              {"group": "claude", "value": "medium", "title": "Medium"},
+              {"group": "claude", "value": "high", "title": "High"},
+              {"group": "claude", "value": "xhigh", "title": "Extra high"},
+              {"group": "claude", "value": "max", "title": "Max"},
+              {"group": "codex", "value": "low", "title": "Low"},
+              {"group": "codex", "value": "medium", "title": "Medium"},
+              {"group": "codex", "value": "high", "title": "High"},
+              {"group": "codex", "value": "xhigh", "title": "Extra high"}
+            ],
+            "stars": [],
+            "history": [
+              {
+                "title": "How do I undo my last commit but keep the changes?",
+                "detail": "Claude Code · Sonnet · 2 questions · 3 min ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792573080-18211'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792573080-18211'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792573080-18211'"
+              },
+              {
+                "title": "Convert 72 °F to Celsius",
+                "detail": "Claude Code · Haiku · 1 question · 48 min ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792570380-2957'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792570380-2957'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792570380-2957'"
+              },
+              {
+                "title": "Regex for a Swiss phone number",
+                "detail": "Codex · Default · 3 questions · 2 h ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792565460-30714'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792565460-30714'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792565460-30714'"
+              },
+              {
+                "title": "Why does my Dockerfile rebuild every layer?",
+                "detail": "Claude Code · Opus · 4 questions · 20 Oct",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792403700-9102'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792403700-9102'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792403700-9102'"
+              },
+              {
+                "title": "A polite way to decline a meeting",
+                "detail": "Claude Code · Sonnet · 1 question · 18 Oct",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792236060-22640'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792236060-22640'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792236060-22640'"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "History",
+      "outputs": {
+        "quick-ask": {
+          "text": "",
+          "icon": "sparkles",
+          "fields": {
+            "agent": "claude",
+            "chat": "",
+            "history": "1",
+            "conversation": "1",
+            "running": "",
+            "hasHistory": "1",
+            "noHistory": ""
+          },
+          "lists": {
+            "turns": [
+              {
+                "question": "How do I undo my last commit but keep the changes?",
+                "answer": "Reset the branch one commit back and leave your files alone:\n\n```\ngit reset --soft HEAD~1\n```\n\nThe changes stay **staged**, ready to commit again. Use `--mixed` instead to unstage them too.",
+                "status": "",
+                "thoughts": "",
+                "note": "",
+                "copy": "\"$PACKAGE_DIR/scripts/ask.sh\" copy 0",
+                "retry": "",
+                "actions": "1"
+              },
+              {
+                "question": "And if I already pushed it?",
+                "answer": "Then don't rewrite history others may have pulled. Add a commit that undoes it:\n\n```\ngit revert HEAD\ngit push\n```",
+                "status": "",
+                "thoughts": "",
+                "note": "",
+                "copy": "\"$PACKAGE_DIR/scripts/ask.sh\" copy 1",
+                "retry": "\"$PACKAGE_DIR/scripts/ask.sh\" retry",
+                "actions": "1"
+              }
+            ],
+            "agents": [
+              {
+                "value": "claude",
+                "title": "Claude Code",
+                "icon": "sparkle",
+                "detail": "Runs ~/.local/bin/claude without tools.",
+                "option": "sonnet",
+                "level": "medium",
+                "levelsTitle": "Effort"
+              },
+              {
+                "value": "codex",
+                "title": "Codex",
+                "icon": "curlybraces",
+                "detail": "Runs /opt/homebrew/bin/codex in a read-only sandbox.",
+                "option": "",
+                "level": "medium",
+                "levelsTitle": "Effort"
+              }
+            ],
+            "models": [
+              {"value": "", "title": "Default", "detail": "Your Claude Code default", "group": "claude"},
+              {
+                "value": "fable",
+                "title": "Fable",
+                "detail": "The most capable, for the hardest questions",
+                "group": "claude"
+              },
+              {"value": "opus", "title": "Opus", "detail": "Deep reasoning for hard problems", "group": "claude"},
+              {
+                "value": "sonnet",
+                "title": "Sonnet",
+                "detail": "Fast and smart for everyday questions",
+                "group": "claude"
+              },
+              {"value": "haiku", "title": "Haiku", "detail": "The quickest answers", "group": "claude"},
+              {"group": "codex", "value": "", "title": "Default", "detail": "Your Codex default"}
+            ],
+            "efforts": [
+              {"group": "claude", "value": "instant", "title": "Instant"},
+              {"group": "claude", "value": "low", "title": "Low"},
+              {"group": "claude", "value": "medium", "title": "Medium"},
+              {"group": "claude", "value": "high", "title": "High"},
+              {"group": "claude", "value": "xhigh", "title": "Extra high"},
+              {"group": "claude", "value": "max", "title": "Max"},
+              {"group": "codex", "value": "low", "title": "Low"},
+              {"group": "codex", "value": "medium", "title": "Medium"},
+              {"group": "codex", "value": "high", "title": "High"},
+              {"group": "codex", "value": "xhigh", "title": "Extra high"}
+            ],
+            "stars": [],
+            "history": [
+              {
+                "title": "How do I undo my last commit but keep the changes?",
+                "detail": "Claude Code · Sonnet · 2 questions · 3 min ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792573080-18211'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792573080-18211'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792573080-18211'"
+              },
+              {
+                "title": "Convert 72 °F to Celsius",
+                "detail": "Claude Code · Haiku · 1 question · 48 min ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792570380-2957'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792570380-2957'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792570380-2957'"
+              },
+              {
+                "title": "Regex for a Swiss phone number",
+                "detail": "Codex · Default · 3 questions · 2 h ago",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792565460-30714'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792565460-30714'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792565460-30714'"
+              },
+              {
+                "title": "Why does my Dockerfile rebuild every layer?",
+                "detail": "Claude Code · Opus · 4 questions · 20 Oct",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792403700-9102'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792403700-9102'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792403700-9102'"
+              },
+              {
+                "title": "A polite way to decline a meeting",
+                "detail": "Claude Code · Sonnet · 1 question · 18 Oct",
+                "open": "\"$PACKAGE_DIR/scripts/ask.sh\" open '1792236060-22640'",
+                "replay": "\"$PACKAGE_DIR/scripts/ask.sh\" replay '1792236060-22640'",
+                "delete": "\"$PACKAGE_DIR/scripts/ask.sh\" delete '1792236060-22640'"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

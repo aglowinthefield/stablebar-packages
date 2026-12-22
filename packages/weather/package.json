@@ -1,7 +1,7 @@
 {
   "id": "weather",
   "name": "Weather",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Shows the current temperature and conditions from wttr.in, with feels-like, humidity, wind and today's high and low.",
   "author": "Seb-GRAF",
   "repository": "https://github.com/Seb-GRAF/stablebar-packages",

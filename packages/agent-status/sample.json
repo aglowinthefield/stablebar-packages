@@ -1,0 +1,60 @@
+{
+  "states": [
+    {
+      "name": "Waiting on you",
+      "outputs": {
+        "agent-status": {
+          "text": "3",
+          "icon": "terminal",
+          "state": "warning",
+          "fields": {"hint": ""},
+          "lists": {
+            "sessions": [
+              {
+                "project": "/Users/alex/Projects/api",
+                "detail": "Claude Code · Finished",
+                "bundle": "com.mitchellh.ghostty"
+              },
+              {"project": "/Users/alex/Projects/docs", "detail": "Codex · Finished", "bundle": "com.microsoft.VSCode"},
+              {
+                "project": "/Users/alex/Projects/storefront",
+                "detail": "Claude Code · Waiting",
+                "bundle": "com.mitchellh.ghostty"
+              },
+              {
+                "project": "/Users/alex/Projects/web",
+                "detail": "Claude Code · Working",
+                "bundle": "com.googlecode.iterm2"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "All working",
+      "outputs": {
+        "agent-status": {
+          "text": "0",
+          "icon": "terminal",
+          "state": null,
+          "fields": {"hint": ""},
+          "lists": {
+            "sessions": [
+              {
+                "project": "/Users/alex/Projects/api",
+                "detail": "Claude Code · Working",
+                "bundle": "com.mitchellh.ghostty"
+              },
+              {
+                "project": "/Users/alex/Projects/web",
+                "detail": "Claude Code · Working",
+                "bundle": "com.googlecode.iterm2"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,214 @@
+{
+  "states": [
+    {
+      "name": "Midweek",
+      "outputs": {
+        "ai-usage": {
+          "text": "Claude session 62% left · Claude weekly 54% left · Codex session 78% left · Codex weekly 42% left",
+          "tooltip": "Claude: session 62% left · weekly 54% left\nCodex: session 78% left · weekly 42% left",
+          "interval": 300,
+          "styles": {
+            "stale": {"opacity": 0.55},
+            "pace-popup-572": {"offsetX": -143},
+            "pace-bar-46": {"offsetX": -11.5},
+            "pace-popup-709": {"offsetX": -177.25},
+            "pace-bar-57": {"offsetX": -14.25},
+            "claude": {"foreground": "#D97757", "accent": "#D97757"},
+            "codex": {"foreground": "#10A37F", "accent": "#10A37F"},
+            "antigravity": {"foreground": "#4285F4", "accent": "#4285F4"}
+          },
+          "fields": {"updated": "Updated at 09:39"},
+          "lists": {
+            "popup": [
+              {"logo": "$PACKAGE_DIR/icons/claude.png", "brand": "claude", "header": "Claude", "plan": "Max"},
+              {
+                "title": "Session",
+                "fraction": "0.62",
+                "detail": "62% left",
+                "trailing": "Resets in 2h 14m",
+                "pace": "",
+                "brand": "claude"
+              },
+              {
+                "title": "Weekly",
+                "fraction": "0.54",
+                "detail": "54% left",
+                "trailing": "Resets in 3d 5h",
+                "pace": "8% in reserve · Lasts until reset",
+                "brand": "claude",
+                "paceMark": "1",
+                "paceAt": "pace-popup-572"
+              },
+              {"dashboard": "https://claude.ai/settings/usage"},
+              {
+                "logo": "$PACKAGE_DIR/icons/codex.png",
+                "brand": "codex",
+                "header": "Codex",
+                "plan": "Plus",
+                "divider": "1"
+              },
+              {
+                "title": "Session",
+                "fraction": "0.78",
+                "detail": "78% left",
+                "trailing": "Resets in 3h 41m",
+                "pace": "",
+                "brand": "codex"
+              },
+              {
+                "title": "Weekly",
+                "fraction": "0.42",
+                "detail": "42% left",
+                "trailing": "Resets in 2d 7h",
+                "pace": "9% in reserve · Lasts until reset",
+                "brand": "codex",
+                "paceMark": "1",
+                "paceAt": "pace-popup-709"
+              },
+              {"dashboard": "https://chatgpt.com/codex/settings/usage"}
+            ],
+            "bar": [
+              {
+                "sessionLabel": "5h",
+                "sessionMeter": "0.62",
+                "sessionPercent": "62%",
+                "weeklyLabel": "W",
+                "weeklyMeter": "0.54",
+                "weeklyPercent": "54%",
+                "weeklyPaceMark": "1",
+                "weeklyPaceAt": "pace-bar-46",
+                "logo": "$PACKAGE_DIR/icons/claude.png",
+                "brand": "claude",
+                "name": "",
+                "stacked": "1",
+                "meters": "1",
+                "percents": "1"
+              },
+              {
+                "sessionLabel": "5h",
+                "sessionMeter": "0.78",
+                "sessionPercent": "78%",
+                "weeklyLabel": "W",
+                "weeklyMeter": "0.42",
+                "weeklyPercent": "42%",
+                "weeklyPaceMark": "1",
+                "weeklyPaceAt": "pace-bar-57",
+                "logo": "$PACKAGE_DIR/icons/codex.png",
+                "brand": "codex",
+                "name": "",
+                "stacked": "1",
+                "meters": "1",
+                "percents": "1"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Near the limit",
+      "outputs": {
+        "ai-usage": {
+          "text": "Claude session 9% left · Claude weekly 17% left · Codex session 36% left · Codex weekly 29% left",
+          "tooltip": "Claude: session 9% left · weekly 17% left\nCodex: session 36% left · weekly 29% left",
+          "interval": 300,
+          "styles": {
+            "stale": {"opacity": 0.55},
+            "pace-popup-734": {"offsetX": -183.5},
+            "pace-bar-59": {"offsetX": -14.75},
+            "pace-popup-709": {"offsetX": -177.25},
+            "pace-bar-57": {"offsetX": -14.25},
+            "claude": {"foreground": "#D97757", "accent": "#D97757"},
+            "codex": {"foreground": "#10A37F", "accent": "#10A37F"},
+            "antigravity": {"foreground": "#4285F4", "accent": "#4285F4"}
+          },
+          "fields": {"updated": "Updated at 09:39"},
+          "lists": {
+            "popup": [
+              {"logo": "$PACKAGE_DIR/icons/claude.png", "brand": "claude", "header": "Claude", "plan": "Max"},
+              {
+                "title": "Session",
+                "fraction": "0.09",
+                "detail": "9% left",
+                "trailing": "Resets in 47m",
+                "pace": "",
+                "brand": "claude"
+              },
+              {
+                "title": "Weekly",
+                "fraction": "0.17",
+                "detail": "17% left",
+                "trailing": "Resets in 2d 3h",
+                "pace": "13% in deficit · Runs out in 23h 57m",
+                "brand": "claude",
+                "paceMark": "1",
+                "paceAt": "pace-popup-734"
+              },
+              {"dashboard": "https://claude.ai/settings/usage"},
+              {
+                "logo": "$PACKAGE_DIR/icons/codex.png",
+                "brand": "codex",
+                "header": "Codex",
+                "plan": "Plus",
+                "divider": "1"
+              },
+              {
+                "title": "Session",
+                "fraction": "0.36",
+                "detail": "36% left",
+                "trailing": "Resets in 1h 12m",
+                "pace": "",
+                "brand": "codex"
+              },
+              {
+                "title": "Weekly",
+                "fraction": "0.29",
+                "detail": "29% left",
+                "trailing": "Resets in 2d 7h",
+                "pace": "4% in deficit · Runs out in 1d 22h",
+                "brand": "codex",
+                "paceMark": "1",
+                "paceAt": "pace-popup-709"
+              },
+              {"dashboard": "https://chatgpt.com/codex/settings/usage"}
+            ],
+            "bar": [
+              {
+                "sessionLabel": "5h",
+                "sessionMeter": "0.09",
+                "sessionPercent": "9%",
+                "weeklyLabel": "W",
+                "weeklyMeter": "0.17",
+                "weeklyPercent": "17%",
+                "weeklyPaceMark": "1",
+                "weeklyPaceAt": "pace-bar-59",
+                "logo": "$PACKAGE_DIR/icons/claude.png",
+                "brand": "claude",
+                "name": "",
+                "stacked": "1",
+                "meters": "1",
+                "percents": "1"
+              },
+              {
+                "sessionLabel": "5h",
+                "sessionMeter": "0.36",
+                "sessionPercent": "36%",
+                "weeklyLabel": "W",
+                "weeklyMeter": "0.29",
+                "weeklyPercent": "29%",
+                "weeklyPaceMark": "1",
+                "weeklyPaceAt": "pace-bar-57",
+                "logo": "$PACKAGE_DIR/icons/codex.png",
+                "brand": "codex",
+                "name": "",
+                "stacked": "1",
+                "meters": "1",
+                "percents": "1"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

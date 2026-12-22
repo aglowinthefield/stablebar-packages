@@ -1,0 +1,58 @@
+{
+  "states": [
+    {
+      "name": "Timed",
+      "outputs": {
+        "amphetamine": {
+          "text": "42m",
+          "icon": "pill.fill",
+          "values": {"duration": 60},
+          "fields": {
+            "status": "42 min remaining",
+            "timedLabel": "Keep awake for 60 min",
+            "timedIcon": "timer",
+            "durationLabel": "60m"
+          },
+          "interval": 30,
+          "onClick": "\"$PACKAGE_DIR/scripts/control.sh\" toggle"
+        }
+      }
+    },
+    {
+      "name": "Indefinitely",
+      "outputs": {
+        "amphetamine": {
+          "text": "Awake",
+          "icon": "pill.fill",
+          "values": {"duration": 0},
+          "fields": {
+            "status": "Keeping awake indefinitely",
+            "timedLabel": "Keep awake indefinitely",
+            "timedIcon": "infinity",
+            "durationLabel": "∞"
+          },
+          "interval": 30,
+          "onClick": "\"$PACKAGE_DIR/scripts/control.sh\" toggle"
+        }
+      }
+    },
+    {
+      "name": "Off",
+      "outputs": {
+        "amphetamine": {
+          "text": "Off",
+          "icon": "pill",
+          "values": {"duration": 60},
+          "fields": {
+            "status": "No active session",
+            "timedLabel": "Keep awake for 60 min",
+            "timedIcon": "timer",
+            "durationLabel": "60m"
+          },
+          "interval": 30,
+          "onClick": "\"$PACKAGE_DIR/scripts/control.sh\" toggle"
+        }
+      }
+    }
+  ]
+}
