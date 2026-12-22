@@ -120,6 +120,23 @@ use_saved() {
   fi
 }
 
+# StableBar releases without STABLEBAR_STATE_DIR keep the saved responses beside the configuration.
+state_dir=${STABLEBAR_STATE_DIR:-$CONFIG_DIR}
+# Versions before 1.6.2 always did, so their files move, with the copies iCloud Drive made of them. Once
+# all have, files beside the configuration are another Mac's; a move cut short carries on next time.
+moved="$state_dir/ai-usage-moved"
+if [ "$state_dir" != "$CONFIG_DIR" ] && [ ! -e "$moved" ]; then
+  complete=true
+  for earlier in "$CONFIG_DIR"/ai-usage-claude* "$CONFIG_DIR"/ai-usage-codex* "$CONFIG_DIR"/ai-usage-antigravity-*; do
+    case $earlier in
+      *.json | *-wait | *.log | *-version)
+        [ -e "$state_dir/${earlier##*/}" ] || mv "$earlier" "$state_dir/" 2>/dev/null || complete=false
+        ;;
+    esac
+  done
+  ! $complete || : > "$moved"
+fi
+
 now=$(date +%s)
 deadline=$((now + 25))
 # The next refresh, in seconds, from a choice such as "Every 5 minutes".
@@ -133,6 +150,9 @@ line=""
 # A note in a provider's popup section that, unlike $note, doesn't dim it on the bar.
 notice=""
 expired_idle=false
+# Whether the provider's weekly limit is used up, and whether paid extra usage carries on past it.
+week_spent=false
+extra_on=false
 # The output styles that place pace marks.
 pace_styles=""
 popup=""
@@ -158,10 +178,27 @@ in_bar() {
   return 1
 }
 
+# Whether $1 percent used fills a limit whose reset at $2, if known, is still to come. A response
+# saved before the reset says nothing about the new window.
+spent() {
+  { [ -z "$2" ] || [ "$2" -gt "$now" ]; } && awk -v used="$1" 'BEGIN { exit !(used != "" && used + 0 >= 100) }'
+}
+
 # Adds window $2 (session, weekly, or another kind the bar doesn't show) titled $1, with $3 percent used
 # (or empty when unknown after a passed reset), resetting at $4, if known. A fifth argument, "popup",
 # keeps it off the bar.
 add_window() {
+  # With the week used up, requests go on only through extra usage, and the session it reports stays
+  # real. Without extra usage no session can start, so the session has no share left to show, and no
+  # reset that would bring one.
+  if [ "$2" = session ] && $week_spent; then
+    if $extra_on; then
+      notice="The weekly limit is used up, so requests use extra usage until the week resets."
+    else
+      set -- "$1" session "" "" "$5"
+      notice="The weekly limit is used up, so no session can start until the week resets."
+    fi
+  fi
   title=$(json_escape "$1")
   if [ -z "$3" ]; then
     fraction="0.00"
@@ -274,6 +311,8 @@ add_provider() {
   line=""
   notice=""
   expired_idle=false
+  week_spent=false
+  extra_on=false
   rows=""
   group=""
   account_done
@@ -291,47 +330,60 @@ account_done() {
 # for 15 minutes when that doesn't work, such as when Claude Code isn't installed or is signed out.
 renew_claude_signin() {
   refresh_wait="${saved%.json}-refresh-wait"
-  if [ -f "$refresh_wait" ] && [ "$now" -lt "$(cat "$refresh_wait")" ]; then
+  wait_until=$(cat "$refresh_wait" 2>/dev/null || true)
+  case $wait_until in *[!0-9]*) wait_until="" ;; esac
+  if [ -n "$wait_until" ] && [ "$now" -lt "$wait_until" ]; then
     return 1
   fi
   cli=$(find_cli claude 2>/dev/null || true)
+  if [ -z "$cli" ]; then
+    echo $((now + 900)) > "$refresh_wait"
+    return 1
+  fi
+  # At most 6 seconds of the time left, so that a Claude Code that hangs never stalls the widget.
+  # If too little time is left to try, skip without backing off so the next run can try.
+  left=$((deadline - $(date +%s)))
+  if [ "$left" -lt 5 ]; then
+    return 1
+  fi
   set -- env -u CLAUDE_CONFIG_DIR
   [ -z "$claude_folder" ] || set -- env CLAUDE_CONFIG_DIR="$claude_folder"
-  # At most 6 seconds of the time left, so that a Claude Code that hangs never stalls the widget.
-  left=$((deadline - $(date +%s)))
-  run_status=1
-  if [ -n "$cli" ] && [ "$left" -ge 5 ]; then
-    cap=$((left - 2))
-    [ "$cap" -le 6 ] || cap=6
-    run_capped "$cap" /dev/null "$@" DISABLE_AUTOUPDATER=1 "$cli" doctor
-  fi
-  if [ "$run_status" = 0 ]; then
-    renewed=$(security find-generic-password -s "$credentials" -w 2>/dev/null || true)
-    new_token=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.accessToken raw -o - - 2>/dev/null || true)
-    new_expires=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.expiresAt raw -o - - 2>/dev/null || true)
-    case $new_expires in '' | *[!0-9]*) new_expires=0 ;; esac
-    if [ -n "$new_token" ] && [ $((new_expires / 1000)) -gt "$now" ]; then
-      json=$renewed
-      token=$new_token
-      expires=$new_expires
-      rm -f "$refresh_wait"
-      return 0
-    fi
+  cap=$((left - 2))
+  [ "$cap" -le 6 ] || cap=6
+  run_capped "$cap" /dev/null "$@" DISABLE_AUTOUPDATER=1 "$cli" doctor
+  # Read the Keychain item back whatever `doctor` returned: it can renew the token and still exit
+  # non-zero or hit the 6-second cap, and the token and expiry below already show whether it worked.
+  renewed=$(security find-generic-password -s "$credentials" -w 2>/dev/null || true)
+  new_token=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.accessToken raw -o - - 2>/dev/null || true)
+  new_expires=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.expiresAt raw -o - - 2>/dev/null || true)
+  case $new_expires in '' | *[!0-9]*) new_expires=0 ;; esac
+  if [ -n "$new_token" ] && [ $((new_expires / 1000)) -gt "$now" ]; then
+    json=$renewed
+    token=$new_token
+    expires=$new_expires
+    rm -f "$refresh_wait"
+    return 0
   fi
   echo $((now + 900)) > "$refresh_wait"
   return 1
 }
 
+# When Claude's limit $1 resets, in seconds since 1970, or nothing when the response gives no time.
+claude_resets() {
+  resets_at=$(read_json "limits.$1.resets_at" 2>/dev/null || true)
+  [ -z "$resets_at" ] || date -j -u -f %Y-%m-%dT%H:%M:%S "$(printf '%s' "$resets_at" | cut -c 1-19)" +%s
+}
+
 # Reads the usage of the Claude Code account whose Keychain sign-in is in $json.
 claude_usage() {
   token=$(read_json claudeAiOauth.accessToken 2>/dev/null || true)
-  plan=$(read_json claudeAiOauth.subscriptionType 2>/dev/null || true)
   expires=$(read_json claudeAiOauth.expiresAt 2>/dev/null || true)
   # An expiry that's missing or not a number is unknown: the request then tells whether it still works.
   case $expires in *[!0-9]*) expires="" ;; esac
   if [ -n "$token" ] && [ -n "$expires" ] && [ $((expires / 1000)) -le "$now" ]; then
     renew_claude_signin || true
   fi
+  plan=$(read_json claudeAiOauth.subscriptionType 2>/dev/null || true)
   # A sign-in without a token, such as one the Keychain gave back damaged, is a note, not a failure.
   if [ -z "$token" ]; then
     json="" note="StableBar couldn't read Claude Code's sign-in from the Keychain."
@@ -345,6 +397,22 @@ END
   fi
   [ -n "$json" ] || return 0
   total=$(read_json limits)
+  extra_enabled=$(read_json extra_usage.is_enabled 2>/dev/null || true)
+  extra_spent=$(read_json extra_usage.used_credits 2>/dev/null || true)
+  extra_limit=$(read_json extra_usage.monthly_limit 2>/dev/null || true)
+  # Extra usage carries requests past the weekly limit until its monthly cap, when it has one above
+  # zero, is spent.
+  if [ "$extra_enabled" = true ] &&
+    awk -v spent="$extra_spent" -v limit="$extra_limit" 'BEGIN { exit !(limit + 0 <= 0 || (spent != "" && spent + 0 < limit + 0)) }'; then
+    extra_on=true
+  fi
+  i=0
+  while [ "$i" -lt "$total" ]; do
+    if [ "$(read_json "limits.$i.kind")" = weekly_all ] && spent "$(read_json "limits.$i.percent")" "$(claude_resets "$i")"; then
+      week_spent=true
+    fi
+    i=$((i + 1))
+  done
   # Claude reports no session until one starts, so a session that hasn't started is unused.
   i=0
   while [ "$i" -lt "$total" ] && [ "$(read_json "limits.$i.kind")" != session ]; do i=$((i + 1)); done
@@ -352,10 +420,7 @@ END
   i=0
   while [ "$i" -lt "$total" ]; do
     used=$(read_json "limits.$i.percent")
-    resets=$(read_json "limits.$i.resets_at" 2>/dev/null || true)
-    if [ -n "$resets" ]; then
-      resets=$(date -j -u -f %Y-%m-%dT%H:%M:%S "$(printf '%s' "$resets" | cut -c 1-19)" +%s)
-    fi
+    resets=$(claude_resets "$i")
     case $(read_json "limits.$i.kind") in
       session) add_window Session session "$used" "$resets" ;;
       weekly_all) add_window Weekly weekly "$used" "$resets" ;;
@@ -364,9 +429,8 @@ END
     i=$((i + 1))
   done
 
-  if [ "$(read_json extra_usage.is_enabled 2>/dev/null || true)" = true ]; then
-    spent=$(read_json extra_usage.used_credits 2>/dev/null || true)
-    limit=$(read_json extra_usage.monthly_limit 2>/dev/null || true)
+  if [ "$extra_enabled" = true ]; then
+    spent=$extra_spent limit=$extra_limit
     # Without a cap above zero, there's no share of it to show.
     if [ -n "$spent" ] && awk -v limit="$limit" 'BEGIN { exit !(limit > 0) }'; then
       currency=$(json_escape "$(read_json extra_usage.currency)")
@@ -473,9 +537,9 @@ find_cli() {
 # Whether the Antigravity CLI $1 has `agy usage`, which reports the limits; it came in agy 1.5.22. A
 # CLI that doesn't tell its version within 3 seconds counts as one without it.
 has_usage_command() {
-  run_capped 3 "$CONFIG_DIR/ai-usage-antigravity-cli-version" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version
+  run_capped 3 "$state_dir/ai-usage-antigravity-cli-version" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version
   [ "$run_status" = 0 ] || return 1
-  version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' "$CONFIG_DIR/ai-usage-antigravity-cli-version" | head -n 1) || true
+  version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' "$state_dir/ai-usage-antigravity-cli-version" | head -n 1) || true
   [ -n "$version" ] || return 1
   printf '%s' "$version" | awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 5 || ($2 == 5 && $3 >= 22)))) }'
 }
@@ -529,7 +593,7 @@ antigravity_cli_usage() {
   [ "$share" -ge 3 ] || share=3
   [ "$share" -le 12 ] || share=12
   # agy otherwise keeps a new log for every run in ~/.gemini/antigravity-cli/log; this one holds the last.
-  log="$CONFIG_DIR/ai-usage-antigravity-cli.log"
+  log="$state_dir/ai-usage-antigravity-cli.log"
   : > "$log"
   run_capped "$share" "$saved.part" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$antigravity_cli" --log-file "$log" usage --json
   if [ "$run_status" = 0 ] &&
@@ -593,7 +657,7 @@ done
 [ "$pending" -ge 1 ] || pending=1
 
 if $show_claude; then
-  provider=Claude app="Claude Code" brand=claude host=api.anthropic.com saved="$CONFIG_DIR/ai-usage-claude$main_suffix.json"
+  provider=Claude app="Claude Code" brand=claude host=api.anthropic.com saved="$state_dir/ai-usage-claude$main_suffix.json"
   limits=$CLAUDE
   json=$main_signin
   credentials="Claude Code-credentials$main_suffix" claude_folder=$CLAUDE_CONFIG_DIR
@@ -621,7 +685,7 @@ while IFS= read -r entry; do
   case $seen in *"[$suffix]"*) account_done; continue ;; esac
   seen="${seen}[$suffix]"
   heading=${name:-$written}
-  provider="Claude $(json_escape "$heading")" app="Claude Code" brand=claude host=api.anthropic.com saved="$CONFIG_DIR/ai-usage-claude$suffix.json"
+  provider="Claude $(json_escape "$heading")" app="Claude Code" brand=claude host=api.anthropic.com saved="$state_dir/ai-usage-claude$suffix.json"
   limits=$CLAUDE
   plan=""
   status=0
@@ -642,7 +706,7 @@ $extras
 END
 
 if $show_codex; then
-  provider=Codex app=Codex brand=codex host=chatgpt.com saved="$CONFIG_DIR/ai-usage-codex.json"
+  provider=Codex app=Codex brand=codex host=chatgpt.com saved="$state_dir/ai-usage-codex.json"
   limits=$CODEX
   json=$(cat "$HOME/.codex/auth.json")
   token=$(read_json tokens.access_token 2>/dev/null || true)
@@ -659,6 +723,13 @@ END
   plan=""
   if [ -n "$json" ]; then
     plan=$(read_json plan_type)
+    for window in primary_window secondary_window; do
+      length=$(read_json "rate_limit.$window.limit_window_seconds" 2>/dev/null || true)
+      if [ -n "$length" ] && [ "$length" -ge 86400 ] \
+        && spent "$(read_json "rate_limit.$window.used_percent")" "$(read_json "rate_limit.$window.reset_at" 2>/dev/null || true)"; then
+        week_spent=true
+      fi
+    done
     for window in primary_window secondary_window; do
       length=$(read_json "rate_limit.$window.limit_window_seconds" 2>/dev/null || true)
       [ -n "$length" ] || continue
@@ -686,12 +757,12 @@ if $show_antigravity; then
   expired_idle=false
   hidden=false
   if [ -n "$antigravity_cli" ]; then
-    host=agy saved="$CONFIG_DIR/ai-usage-antigravity-cli.json"
+    host=agy saved="$state_dir/ai-usage-antigravity-cli.json"
     groups=command.data.groups name_key=name left_key=remaining_fraction reset_key=reset_time
     antigravity_cli_usage
     # Until agy first answers, the limits saved from Google by an earlier version stand in.
-    if [ -z "$json" ] && [ -f "$CONFIG_DIR/ai-usage-antigravity-quota.json" ]; then
-      saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+    if [ -z "$json" ] && [ -f "$state_dir/ai-usage-antigravity-quota.json" ]; then
+      saved="$state_dir/ai-usage-antigravity-quota.json"
       groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
       use_saved "${note%.}"
     fi
@@ -707,7 +778,7 @@ if $show_antigravity; then
       fi
     fi
   else
-    host=aicode.googleapis.com saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+    host=aicode.googleapis.com saved="$state_dir/ai-usage-antigravity-quota.json"
     groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
     if [ -n "$signin_problem" ]; then
       json="" note=$signin_problem

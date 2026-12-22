@@ -1,6 +1,30 @@
 #!/bin/sh
 set -e
 
+# The user's own temporary folder, which no one else can write to, unlike /tmp.
+dir=${TMPDIR:-$(getconf DARWIN_USER_TEMP_DIR)}
+# The popup runs "status.sh open" as it opens and "status.sh close" as it closes. While it's open,
+# the widget follows the traffic every 2 seconds, as it does while the bar shows the speeds. The
+# marker is named after the bar's configuration too, so another bar with this widget can't close
+# its popup. STABLEBAR_CONFIG arrived in StableBar 0.18.0.
+bar=$(printf '%s' "${STABLEBAR_CONFIG:-${CONFIG_DIR:-}}" | cksum)
+bar=${bar%% *}
+open="$dir/stablebar-openvpn-connect-$bar-$NAME.open"
+case ${1:-} in
+  open)
+    : > "$open"
+    exit 0
+    ;;
+  close)
+    rm -f "$open"
+    exit 0
+    ;;
+esac
+# A bar that starts has no popup open, even if it quit with one open.
+[ "${SENDER:-}" != startup ] || rm -f "$open"
+live=""
+if [ "${BAR_SHOWS:-Logo}" = Speeds ] || [ -f "$open" ]; then live=1; fi
+
 # OpenVPN Connect keeps its profiles in this file and rewrites it when they change.
 store="$HOME/Library/Application Support/OpenVPN Connect/config.json"
 # The app, whose icon the popup shows beside Open OpenVPN Connect, and its own menu bar icons, black
@@ -28,7 +52,7 @@ case ${LOGO_COLOR:-Automatic} in
     ;;
 esac
 # The tunnel's last byte counts and speeds, for the speeds and the graph.
-traffic="${TMPDIR:-/tmp}/stablebar-openvpn-connect-traffic.json"
+traffic="$dir/stablebar-openvpn-connect-traffic.json"
 
 # Its tunnel is a VPN service labelled with its bundle ID: a line starts with the service's status
 # in parentheses, then its ID. It connects one profile at a time, so at most one service is active.
@@ -38,7 +62,8 @@ active=$(scutil --nc list | sed -nE \
 
 if [ -z "$active" ] && ! pgrep -xq 'OpenVPN Connect'; then
   rm -f "$traffic"
-  echo '{"text":"","hidden":true}'
+  # Looks again in 30 seconds whether OpenVPN Connect is open.
+  echo '{"text":"","hidden":true,"interval":30}'
   exit 0
 fi
 
@@ -69,7 +94,7 @@ previous=$(cat "$traffic" 2> /dev/null || true)
 # toggles one passes its ID, quoted by @sh.
 result=$(jq -n -c --arg state "$state" --arg active "$profile" --arg quick "${QUICK_CONNECT:-}" \
   --arg bar "${BAR_SHOWS:-Logo}" --arg app "$app" --arg icons "$icons" --arg shade "$shade" --arg interface "$interface" \
-  --arg counters "$counters" --arg previous "$previous" '
+  --arg counters "$counters" --arg previous "$previous" --arg live "$live" '
   def describe:
     if . == "Connected" then {state: "Connected", action: "Disconnect", look: "connected"}
     elif . == "Connecting" or . == "Reasserting" then {state: "Connecting", action: "Disconnect", look: "connecting"}
@@ -153,7 +178,10 @@ result=$(jq -n -c --arg state "$state" --arg active "$profile" --arg quick "${QU
       series: (if $traffic then {download: ($traffic.download | scaled), upload: ($traffic.upload | scaled)} else {} end),
       lists: {profiles: map(select(.id != $quickRow.id)
         | {name, state, action, toggle, logo, symbol, downRate: (.downRate // ""), upRate: (.upRate // "")})}
-    } + (if $muted then {state: "muted"} else {} end) + (if $traffic then {interval: 2} else {} end))
+    } + (if $muted then {state: "muted"} else {} end)
+      # Every 2 seconds while it connects or disconnects, or while the bar or the popup shows the
+      # traffic, and every 30 seconds otherwise.
+      + {interval: (if $state == "Disconnected" or ($state == "Connected" and $live == "") then 30 else 2 end)})
 ' "$store")
 
 {

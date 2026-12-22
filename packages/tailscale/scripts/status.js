@@ -1,5 +1,6 @@
-// Prints the widget's JSON: whether Tailscale is connected and, while it is, the popup's exit nodes,
-// devices, settings and accounts.
+// Prints the widget's JSON for status.sh while the popup is open: whether Tailscale is connected and,
+// while it is, the popup's exit nodes, devices, settings and accounts. A line with the status and IP
+// comes first, which status.sh compares with Tailscale's state to tell whether they're still current.
 const app = Application.currentApplication()
 app.includeStandardAdditions = true
 // The shell running a click expands $PACKAGE_DIR, as it does here.
@@ -105,5 +106,5 @@ function run() {
     }
   }
 
-  return JSON.stringify({ text: '', icon: look.icon, state: look.state, tooltip, fields, lists })
+  return `${look.label} ${fields.ip || ''}\n` + JSON.stringify({ text: '', icon: look.icon, state: look.state, tooltip, fields, lists })
 }

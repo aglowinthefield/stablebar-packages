@@ -1,0 +1,11 @@
+{
+  "id": "cosmic-ranger",
+  "name": "Cosmic Ranger",
+  "version": "1.0.0",
+  "kind": "theme",
+  "entry": "config.json",
+  "description": "Raised pearl-white keys in light mode, a mint glow in dark mode and a violet key for clocks with the Time role.",
+  "author": "alexandrebucci",
+  "minimumVersion": "0.19.0",
+  "screenshot": "preview.png"
+}
