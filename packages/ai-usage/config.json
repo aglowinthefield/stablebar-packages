@@ -19,6 +19,7 @@
         "CODEX": "@setting.codex",
         "ANTIGRAVITY": "@setting.antigravity",
         "ANTIGRAVITY_MODELS": "@setting.antigravityModels",
+        "GOOGLE_AI_ULTRA": "@setting.googleAiUltra",
         "LAYOUT": "@setting.layout",
         "METERS": "@setting.meters",
         "PERCENTAGES": "@setting.percentages",
@@ -195,7 +196,8 @@
                           { "type": "field", "field": "trailing", "alignment": "trailing", "style": { "foreground": "@token.textMuted" } }
                         ]
                       },
-                      { "type": "field", "field": "pace", "hideWhenEmpty": "pace", "style": { "foreground": "@token.textMuted" } }
+                      { "type": "field", "field": "pace", "hideWhenEmpty": "pace", "style": { "foreground": "@token.textMuted" } },
+                      { "type": "field", "field": "breakdown", "hideWhenEmpty": "breakdown", "wrap": true, "alignment": "leading", "style": { "foreground": "@token.textMuted" } }
                     ]
                   },
                   {

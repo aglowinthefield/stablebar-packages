@@ -6,7 +6,7 @@
       "type": "script",
       "position": "right",
       "command": "\"$PACKAGE_DIR/scripts/session.sh\"",
-      "interval": 5,
+      "interval": 30,
       "tooltip": "Amphetamine session controls",
       "transition": "numeric",
       "animation": {"curve": "easeOut", "duration": 0.22},
@@ -19,6 +19,7 @@
       "popup": {
         "openOnHover": false,
         "dismissOnAction": false,
+        "onOpen": "true",
         "animation": {"curve": "easeOut", "duration": 0.22},
         "style": {"width": 280, "paddingHorizontal": 12, "paddingVertical": 12, "spacing": 6},
         "layout": {

@@ -34,10 +34,21 @@ when_time() {
   fi
 }
 
-weekly_pace() {
-  elapsed=$((604800 - $2))
+# Length in seconds of the calendar month ending at reset epoch $1, falling back to 30 days.
+monthly_period() {
+  start=$(date -u -v-1m -r "$1" +%s 2>/dev/null || echo 0)
+  period=$(($1 - start))
+  if [ "$period" -lt 2419200 ] || [ "$period" -gt 2764800 ]; then
+    period=2592000
+  fi
+  printf '%s' "$period"
+}
+
+window_pace() {
+  period=$3
+  elapsed=$((period - $2))
   [ "$elapsed" -gt 0 ] || elapsed=0
-  delta=$(awk -v used="$1" -v elapsed="$elapsed" 'BEGIN { printf "%.0f", used - elapsed / 6048 }')
+  delta=$(awk -v used="$1" -v elapsed="$elapsed" -v period="$period" 'BEGIN { printf "%.0f", used - elapsed * 100 / period }')
   if [ "$delta" -lt -2 ]; then
     printf '%d%% in reserve' $((-delta))
   elif [ "$delta" -gt 2 ]; then
@@ -45,7 +56,7 @@ weekly_pace() {
   else
     printf 'On pace'
   fi
-  eta=$(awk -v used="$1" -v elapsed="$elapsed" 'BEGIN { if (used * 6048 > elapsed) printf "%d", (100 - used) * elapsed / used }')
+  eta=$(awk -v used="$1" -v elapsed="$elapsed" -v period="$period" 'BEGIN { if (used * period > elapsed * 100) printf "%d", (100 - used) * elapsed / used }')
   if [ -n "$eta" ]; then
     printf ' · Runs out in %s' "$(duration "$eta")"
   else
@@ -57,6 +68,7 @@ weekly_pace() {
 # come on standard input, one per line, so that a token never shows in the process list. When the request fails,
 # it uses the response an earlier run saved, if any, and $note says why. $data_time is when it was fetched.
 fetch() {
+  fetch_status=""
   wait_file="${saved%.json}-wait"
   if [ -f "$wait_file" ] && [ "$now" -lt "$(cat "$wait_file")" ]; then
     use_saved "$host is limiting requests; trying again at $(date -r "$(cat "$wait_file")" +%H:%M)"
@@ -87,11 +99,14 @@ fetch() {
   fetch_status=${result%% *}
   case $fetch_status in
     200)
-      mv "$saved.part" "$saved"
-      json=$(cat "$saved")
-      data_time=$now
-      note=""
-      return
+      if [ -s "$saved.part" ] && { [ -z "$fetch_check" ] || "$fetch_check" "$saved.part"; }; then
+        mv "$saved.part" "$saved"
+        json=$(cat "$saved")
+        data_time=$now
+        note=""
+        return
+      fi
+      reason="$host returned an unexpected response"
       ;;
     429)
       wait=${result#* }
@@ -120,12 +135,30 @@ use_saved() {
   fi
 }
 
+# StableBar releases without STABLEBAR_STATE_DIR keep the saved responses beside the configuration.
+state_dir=${STABLEBAR_STATE_DIR:-$CONFIG_DIR}
+# Versions before 1.6.2 always did, so their files move, with the copies iCloud Drive made of them. Once
+# all have, files beside the configuration are another Mac's; a move cut short carries on next time.
+moved="$state_dir/ai-usage-moved"
+if [ "$state_dir" != "$CONFIG_DIR" ] && [ ! -e "$moved" ]; then
+  complete=true
+  for earlier in "$CONFIG_DIR"/ai-usage-claude* "$CONFIG_DIR"/ai-usage-codex* "$CONFIG_DIR"/ai-usage-antigravity-*; do
+    case $earlier in
+      *.json | *-wait | *.log | *-version)
+        [ -e "$state_dir/${earlier##*/}" ] || mv "$earlier" "$state_dir/" 2>/dev/null || complete=false
+        ;;
+    esac
+  done
+  ! $complete || : > "$moved"
+fi
+
 now=$(date +%s)
 deadline=$((now + 25))
 # The next refresh, in seconds, from a choice such as "Every 5 minutes".
 interval=$(($(printf '%s' "$REFRESH" | tr -cd '0-9') * 60))
 updated=$now
 failures=""
+fetch_check=""
 summary=""
 # The tooltip: a line per provider, with the limits the bar shows.
 tooltip=""
@@ -153,10 +186,10 @@ columns=""
 [ "$PERCENTAGES" = Hide ] || columns="$columns,\"percents\":\"1\""
 [ "$RESET_TIMES" = Hide ] || columns="$columns,\"resets\":\"1\""
 
-# Whether the bar shows window $1, session or weekly, of the provider whose choice is in $limits.
+# Whether the bar shows window $1 (session, weekly or monthly) of the provider whose choice is in $limits.
 in_bar() {
   case $1:$limits in
-    session:Session | weekly:Week | session:"Session and week" | weekly:"Session and week") return 0 ;;
+    session:Session | weekly:Week | monthly:Month | session:"Session and week" | weekly:"Session and week") return 0 ;;
   esac
   return 1
 }
@@ -167,9 +200,9 @@ spent() {
   { [ -z "$2" ] || [ "$2" -gt "$now" ]; } && awk -v used="$1" 'BEGIN { exit !(used != "" && used + 0 >= 100) }'
 }
 
-# Adds window $2 (session, weekly, or another kind the bar doesn't show) titled $1, with $3 percent used
-# (or empty when unknown after a passed reset), resetting at $4, if known. A fifth argument, "popup",
-# keeps it off the bar.
+# Adds window $2 (session, weekly, monthly, or another kind the bar doesn't show) titled $1, with $3
+# percent used (or empty when unknown after a passed reset), resetting at $4, if known. A fifth
+# argument, "popup", keeps it off the bar; an optional sixth argument adds a muted breakdown line.
 add_window() {
   # With the week used up, requests go on only through extra usage, and the session it reports stays
   # real. Without extra usage no session can start, so the session has no share left to show, and no
@@ -178,7 +211,7 @@ add_window() {
     if $extra_on; then
       notice="The weekly limit is used up, so requests use extra usage until the week resets."
     else
-      set -- "$1" session "" "" "$5"
+      set -- "$1" session "" "" "$5" "$6"
       notice="The weekly limit is used up, so no session can start until the week resets."
     fi
   fi
@@ -209,16 +242,22 @@ add_window() {
   if [ -n "$4" ] && [ "$4" -gt "$now" ]; then
     countdown=$(duration $(($4 - now)))
     reset="Resets in $countdown"
-    # Pace is noise in the first 3% of the week. Weekly windows are taken to last 7 days, as Claude's,
-    # Codex's and Antigravity's do.
-    if [ "$2" = weekly ] && [ -n "$3" ] && [ $((604800 - ($4 - now))) -ge 18144 ]; then
-      pace=$(weekly_pace "$3" $(($4 - now)))
+    period=""
+    if [ "$2" = weekly ]; then
+      period=604800
+    elif [ "$2" = monthly ]; then
+      period=$(monthly_period "$4")
+    fi
+    # Pace is noise in the first 3% of the window. Weekly windows last 7 days; monthly ones span the
+    # calendar month ending at the reset time.
+    if [ -n "$period" ] && [ -n "$3" ] && [ $((period - ($4 - now))) -ge $((period * 3 / 100)) ]; then
+      pace=$(window_pace "$3" $(($4 - now)) "$period")
       # A mark on the meter where it would be on pace: popup meters are 262 points wide and the bar's
       # 20, each with its 2- or 1.5-point mark after it.
-      pace_mark popup "$4" 262 2
+      pace_mark popup "$4" 262 2 "$period"
       mark=$mark_style
       if [ "$5" != popup ] && in_bar "$2"; then
-        pace_mark bar "$4" 20 1.5
+        pace_mark bar "$4" 20 1.5 "$period"
         bar_mark=$mark_style
       fi
     fi
@@ -226,28 +265,37 @@ add_window() {
     # the reset is then more than a minute old, so it's fetched again.
     [ $(($4 - now + 60)) -ge "$interval" ] || interval=$(($4 - now + 60))
   fi
-  rows="$rows${rows:+,}{\"title\":\"$title\",\"fraction\":\"$fraction\",\"detail\":\"$detail\",\"trailing\":\"$reset\",\"pace\":\"$pace\",\"brand\":\"$brand\"${mark:+,\"paceMark\":\"1\",\"paceAt\":\"$mark\"}}"
+  extra_row=""
+  [ -z "$mark" ] || extra_row="$extra_row,\"paceMark\":\"1\",\"paceAt\":\"$mark\""
+  [ -z "$6" ] || extra_row="$extra_row,\"breakdown\":\"$(json_escape "$6")\""
+  rows="$rows${rows:+,}{\"title\":\"$title\",\"fraction\":\"$fraction\",\"detail\":\"$detail\",\"trailing\":\"$reset\",\"pace\":\"$pace\",\"brand\":\"$brand\"$extra_row}"
   if [ "$5" != popup ] && in_bar "$2"; then
     summary="$summary${summary:+ · }$provider $2 $label_text"
     line="$line${line:+ · }$2 $label_text"
+    slot=$2
     label=W
-    [ "$2" = session ] && label=5h
-    group="$group\"${2}Label\":\"$label\","
-    [ "$METERS" = Hide ] || group="$group\"${2}Meter\":\"$fraction\","
-    [ "$PERCENTAGES" = Hide ] || group="$group\"${2}Percent\":\"$bar_percent\","
+    if [ "$2" = session ]; then
+      label=5h
+    elif [ "$2" = monthly ]; then
+      slot=weekly
+      label=M
+    fi
+    group="$group\"${slot}Label\":\"$label\","
+    [ "$METERS" = Hide ] || group="$group\"${slot}Meter\":\"$fraction\","
+    [ "$PERCENTAGES" = Hide ] || group="$group\"${slot}Percent\":\"$bar_percent\","
     # A window without a countdown, such as a session that hasn't started, keeps its line in the
     # stacked layout, so the week's countdown stays on the week's line.
-    [ "$RESET_TIMES" = Hide ] || group="$group\"${2}Reset\":\"${countdown:-–}\","
-    [ "$METERS" = Hide ] || [ -z "$bar_mark" ] || group="$group\"${2}PaceMark\":\"1\",\"${2}PaceAt\":\"$bar_mark\","
+    [ "$RESET_TIMES" = Hide ] || group="$group\"${slot}Reset\":\"${countdown:-–}\","
+    [ "$METERS" = Hide ] || [ -z "$bar_mark" ] || group="$group\"${slot}PaceMark\":\"1\",\"${slot}PaceAt\":\"$bar_mark\","
   fi
 }
 
 # Sets $mark_style to an output style that moves a pace mark, drawn after a meter $3 points wide and itself $4
-# wide, back onto the meter where the week would be on pace, given its reset at $2. The meter fills
+# wide, back onto the meter where a window of $5 seconds would be on pace, given its reset at $2. The meter fills
 # with what's left or what's used, so the mark sits at the share that should be left or used by now.
 pace_mark() {
-  offset=$(awk -v reset="$2" -v now="$now" -v width="$3" -v mark="$4" -v counted="$counted" 'BEGIN {
-    on = (604800 - (reset - now)) / 604800
+  offset=$(awk -v reset="$2" -v now="$now" -v width="$3" -v mark="$4" -v period="$5" -v counted="$counted" 'BEGIN {
+    on = (period - (reset - now)) / period
     if (counted != "used") on = 1 - on
     printf "%d", (on * width - width - mark / 2) * 4 - 0.5
   }')
@@ -379,7 +427,7 @@ END
   # Extra usage carries requests past the weekly limit until its monthly cap, when it has one above
   # zero, is spent.
   if [ "$extra_enabled" = true ] &&
-    awk -v spent="$extra_spent" -v limit="$extra_limit" 'BEGIN { exit !(limit + 0 <= 0 || spent + 0 < limit + 0) }'; then
+    awk -v spent="$extra_spent" -v limit="$extra_limit" 'BEGIN { exit !(limit + 0 <= 0 || (spent != "" && spent + 0 < limit + 0)) }'; then
     extra_on=true
   fi
   i=0
@@ -437,11 +485,13 @@ extras=""
 show_claude=true
 show_codex=true
 show_antigravity=true
+show_google_ai_ultra=true
 [ "$CLAUDE" != Off ] || show_claude=false
 [ "$CODEX" != Off ] || show_codex=false
 [ "$ANTIGRAVITY" != Off ] || show_antigravity=false
+[ "$GOOGLE_AI_ULTRA" != Off ] || show_google_ai_ultra=false
 on=0
-for shown in $show_claude $show_codex $show_antigravity; do
+for shown in $show_claude $show_codex $show_antigravity $show_google_ai_ultra; do
   ! $shown || on=$((on + 1))
 done
 [ -z "$extras" ] || on=$((on + 1))
@@ -483,14 +533,21 @@ read_antigravity_signin() {
   esac
 }
 
-# Finds the CLI named $1, such as `agy` or `claude`, also where the bar's PATH doesn't reach. Skips any
+# Finds the CLI named $1, such as `agy`, `claude` or `pi`, also where the bar's PATH doesn't reach. Skips any
 # symlink into a macOS .app bundle so a desktop app launcher isn't started from the bar.
 find_cli() {
   for candidate in \
     "$(command -v "$1" 2>/dev/null || true)" \
+    "${pi_dir:+$pi_dir/bin/$1}" \
     "$HOME/.local/bin/$1" \
+    "$HOME/.pi/agent/bin/$1" \
     "/opt/homebrew/bin/$1" \
-    "/usr/local/bin/$1"; do
+    "/usr/local/bin/$1" \
+    "$HOME/.local/share/node-shims/$1" \
+    "$HOME/.local/share/fnm/aliases/default/bin/$1" \
+    "$HOME/.volta/bin/$1" \
+    "$HOME/.local/share/mise/shims/$1" \
+    "$HOME/.asdf/shims/$1"; do
     [ -n "$candidate" ] && [ -x "$candidate" ] || continue
     target=$candidate
     depth=0
@@ -513,9 +570,9 @@ find_cli() {
 # Whether the Antigravity CLI $1 has `agy usage`, which reports the limits; it came in agy 1.5.22. A
 # CLI that doesn't tell its version within 3 seconds counts as one without it.
 has_usage_command() {
-  run_capped 3 "$CONFIG_DIR/ai-usage-antigravity-cli-version" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version
+  run_capped 3 "$state_dir/ai-usage-antigravity-cli-version" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$1" --version
   [ "$run_status" = 0 ] || return 1
-  version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' "$CONFIG_DIR/ai-usage-antigravity-cli-version" | head -n 1) || true
+  version=$(grep -Eo '[0-9]+\.[0-9]+\.[0-9]+' "$state_dir/ai-usage-antigravity-cli-version" | head -n 1) || true
   [ -n "$version" ] || return 1
   printf '%s' "$version" | awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 5 || ($2 == 5 && $3 >= 22)))) }'
 }
@@ -569,7 +626,7 @@ antigravity_cli_usage() {
   [ "$share" -ge 3 ] || share=3
   [ "$share" -le 12 ] || share=12
   # agy otherwise keeps a new log for every run in ~/.gemini/antigravity-cli/log; this one holds the last.
-  log="$CONFIG_DIR/ai-usage-antigravity-cli.log"
+  log="$state_dir/ai-usage-antigravity-cli.log"
   : > "$log"
   run_capped "$share" "$saved.part" env AGY_CLI_DISABLE_AUTO_UPDATE=true "$antigravity_cli" --log-file "$log" usage --json
   if [ "$run_status" = 0 ] &&
@@ -619,21 +676,46 @@ if $show_antigravity && [ -z "$antigravity_cli" ]; then
   fi
 fi
 
-if ! $show_claude && ! $show_codex && ! $show_antigravity && [ -z "$extras" ]; then
-  echo "None of Claude Code, Codex and Antigravity is signed in on this Mac." >&2
+pi_dir="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+case $pi_dir in
+  \~) pi_dir=$HOME ;;
+  \~/*) pi_dir="$HOME/${pi_dir#\~/}" ;;
+esac
+if [ -d "$pi_dir" ]; then
+  pi_dir=$(cd "$pi_dir" 2>/dev/null && pwd -P) || true
+fi
+default_pi_dir="$HOME/.pi/agent"
+if [ -d "$default_pi_dir" ]; then
+  default_pi_dir=$(cd "$default_pi_dir" 2>/dev/null && pwd -P) || true
+fi
+pi_auth="$pi_dir/auth.json"
+pi_suffix=""
+[ "$pi_dir" = "$default_pi_dir" ] || pi_suffix=$(hashed "$pi_dir")
+if $show_google_ai_ultra; then
+  if [ ! -f "$pi_auth" ] || ! plutil -extract google-ai-ultra.access raw -o - "$pi_auth" >/dev/null 2>&1; then
+    if ! $both; then
+      echo "Google AI Ultra isn't signed in in Pi on this Mac. Sign in with pi auth login google-ai-ultra to see its limits." >&2
+      exit 1
+    fi
+    show_google_ai_ultra=false
+  fi
+fi
+
+if ! $show_claude && ! $show_codex && ! $show_antigravity && ! $show_google_ai_ultra && [ -z "$extras" ]; then
+  echo "None of Claude Code, Codex, Antigravity and Google AI Ultra is signed in on this Mac." >&2
   exit 1
 fi
 
 # The accounts still to come, each with at most one request, which share the time left.
 pending=0
-for shown in $show_claude $show_codex $show_antigravity; do
+for shown in $show_claude $show_codex $show_antigravity $show_google_ai_ultra; do
   ! $shown || pending=$((pending + 1))
 done
 [ -z "$extras" ] || pending=$((pending + $(printf '%s\n' "$extras" | wc -l)))
 [ "$pending" -ge 1 ] || pending=1
 
 if $show_claude; then
-  provider=Claude app="Claude Code" brand=claude host=api.anthropic.com saved="$CONFIG_DIR/ai-usage-claude$main_suffix.json"
+  provider=Claude app="Claude Code" brand=claude host=api.anthropic.com saved="$state_dir/ai-usage-claude$main_suffix.json"
   limits=$CLAUDE
   json=$main_signin
   credentials="Claude Code-credentials$main_suffix" claude_folder=$CLAUDE_CONFIG_DIR
@@ -661,7 +743,7 @@ while IFS= read -r entry; do
   case $seen in *"[$suffix]"*) account_done; continue ;; esac
   seen="${seen}[$suffix]"
   heading=${name:-$written}
-  provider="Claude $(json_escape "$heading")" app="Claude Code" brand=claude host=api.anthropic.com saved="$CONFIG_DIR/ai-usage-claude$suffix.json"
+  provider="Claude $(json_escape "$heading")" app="Claude Code" brand=claude host=api.anthropic.com saved="$state_dir/ai-usage-claude$suffix.json"
   limits=$CLAUDE
   plan=""
   status=0
@@ -682,7 +764,7 @@ $extras
 END
 
 if $show_codex; then
-  provider=Codex app=Codex brand=codex host=chatgpt.com saved="$CONFIG_DIR/ai-usage-codex.json"
+  provider=Codex app=Codex brand=codex host=chatgpt.com saved="$state_dir/ai-usage-codex.json"
   limits=$CODEX
   json=$(cat "$HOME/.codex/auth.json")
   token=$(read_json tokens.access_token 2>/dev/null || true)
@@ -733,12 +815,12 @@ if $show_antigravity; then
   expired_idle=false
   hidden=false
   if [ -n "$antigravity_cli" ]; then
-    host=agy saved="$CONFIG_DIR/ai-usage-antigravity-cli.json"
+    host=agy saved="$state_dir/ai-usage-antigravity-cli.json"
     groups=command.data.groups name_key=name left_key=remaining_fraction reset_key=reset_time
     antigravity_cli_usage
     # Until agy first answers, the limits saved from Google by an earlier version stand in.
-    if [ -z "$json" ] && [ -f "$CONFIG_DIR/ai-usage-antigravity-quota.json" ]; then
-      saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+    if [ -z "$json" ] && [ -f "$state_dir/ai-usage-antigravity-quota.json" ]; then
+      saved="$state_dir/ai-usage-antigravity-quota.json"
       groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
       use_saved "${note%.}"
     fi
@@ -754,7 +836,7 @@ if $show_antigravity; then
       fi
     fi
   else
-    host=aicode.googleapis.com saved="$CONFIG_DIR/ai-usage-antigravity-quota.json"
+    host=aicode.googleapis.com saved="$state_dir/ai-usage-antigravity-quota.json"
     groups=summary.response.groups name_key=displayName left_key=remainingFraction reset_key=resetTime
     if [ -n "$signin_problem" ]; then
       json="" note=$signin_problem
@@ -867,14 +949,172 @@ END
   fi
 fi
 
+# Pi keeps Google AI Ultra's DPoP-bound OAuth sign-in in ~/.pi/agent/auth.json and renews an
+# expiring access token through `pi auth check --provider google-ai-ultra` with its own lock.
+# Requires renewal to replace the current $token; backs off for 15 minutes when renewal fails,
+# such as when Pi isn't installed or the 7-day refresh token has expired; skips backoff when the
+# widget has no time left to run Pi.
+renew_google_ai_ultra_signin() {
+  old_token=$token
+  refresh_wait="${saved%.json}-refresh-wait"
+  if [ -f "$refresh_wait" ] && [ "$now" -lt "$(cat "$refresh_wait")" ]; then
+    return 1
+  fi
+  left=$((deadline - $(date +%s)))
+  if [ "$left" -lt 5 ]; then
+    return 1
+  fi
+  cli=$(find_cli pi 2>/dev/null || true)
+  node_cli=$(find_cli node 2>/dev/null || true)
+  run_status=1
+  if [ -n "$cli" ]; then
+    cap=$((left - 2))
+    [ "$cap" -le 6 ] || cap=6
+    pi_path=$PATH
+    [ -z "$node_cli" ] || pi_path="$(dirname "$node_cli"):$pi_path"
+    run_capped "$cap" /dev/null env PATH="$pi_path" PI_CODING_AGENT_DIR="$pi_dir" "$cli" auth check --provider google-ai-ultra
+  fi
+  if [ "$run_status" = 0 ] && [ -f "$pi_auth" ]; then
+    new_token=$(plutil -extract google-ai-ultra.access raw -o - "$pi_auth" 2>/dev/null || true)
+    new_expires=$(plutil -extract google-ai-ultra.expires raw -o - "$pi_auth" 2>/dev/null || true)
+    case $new_expires in '' | *[!0-9]*) new_expires=0 ;; esac
+    if [ -n "$new_token" ] && [ $((new_expires / 1000)) -gt "$now" ] && [ "$new_token" != "$old_token" ]; then
+      token=$new_token
+      expires=$new_expires
+      rm -f "$refresh_wait"
+      return 0
+    fi
+  fi
+  echo $((now + 900)) > "$refresh_wait"
+  return 1
+}
+
+# Whether file $1 holds a valid Google AI Ultra quota payload: a numeric remainingPercentage in
+# [0, 100], or (only when remainingPercentage is absent, omitted by proto3) an active future resetTime.
+valid_google_ai_ultra() {
+  if v_type=$(plutil -type remainingPercentage "$1" 2>/dev/null); then
+    case $v_type in
+      integer | float) ;;
+      *) return 1 ;;
+    esac
+    v_rem=$(plutil -extract remainingPercentage raw -o - "$1" 2>/dev/null || true)
+    awk -v r="$v_rem" 'BEGIN { exit !(r ~ /^([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/ && r + 0 <= 100) }'
+    return $?
+  fi
+  v_reset=$(plutil -extract resetTime raw -o - "$1" 2>/dev/null || true)
+  [ -n "$v_reset" ] || return 1
+  v_reset=$(epoch "$v_reset" 2>/dev/null || true)
+  [ "${v_reset:-0}" -gt "$now" ]
+}
+
+google_ai_ultra_model_name() {
+  case $1 in
+    gemini-4-neon) printf 'Gemini Neon' ;;
+    gemini-4-carbon) printf 'Gemini Carbon' ;;
+    gemini-4-hydrogen) printf 'Gemini Hydrogen' ;;
+    gemini-helium) printf 'Gemini Helium' ;;
+    gemini-3.5-flash-lite) printf 'Gemini 3.5 Flash-Lite' ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+if $show_google_ai_ultra; then
+  provider=Gemini app=Pi brand=gemini host=generativelanguage.googleapis.com saved="$state_dir/ai-usage-google-ai-ultra$pi_suffix.json"
+  limits=$GOOGLE_AI_ULTRA
+  plan="AI Ultra"
+  token=$(plutil -extract google-ai-ultra.access raw -o - "$pi_auth" 2>/dev/null || true)
+  expires=$(plutil -extract google-ai-ultra.expires raw -o - "$pi_auth" 2>/dev/null || true)
+  case $expires in *[!0-9]*) expires="" ;; esac
+  # Only renew when a network fetch is due (not during the 60-second cache window).
+  cache_fresh=false
+  [ ! -f "$saved" ] || [ $((now - $(stat -f %m "$saved"))) -ge 60 ] || cache_fresh=true
+  renewed_once=false
+  if ! $cache_fresh && [ -n "$token" ] && [ -n "$expires" ] && [ $((expires / 1000)) -le $((now + 60)) ]; then
+    renewed_once=true
+    renew_google_ai_ultra_signin || true
+  fi
+  fetch_check=valid_google_ai_ultra
+  if [ -z "$token" ]; then
+    json="" note="StableBar couldn't read Google AI Ultra's sign-in from Pi."
+  elif ! $cache_fresh && [ -n "$expires" ] && [ $((expires / 1000)) -le "$now" ]; then
+    use_saved "Google AI Ultra's sign-in has expired; run pi auth login google-ai-ultra to renew it"
+  else
+    fetch "https://generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota" <<END
+Authorization: Bearer $token
+END
+    if [ "$fetch_status" = 401 ]; then
+      if ! $renewed_once && renew_google_ai_ultra_signin; then
+        fetch "https://generativelanguage.googleapis.com/v1alpha:getUsagePerUserQuota" <<END
+Authorization: Bearer $token
+END
+      fi
+      if [ "$fetch_status" = 401 ]; then
+        use_saved "Google AI Ultra's sign-in has expired; run pi auth login google-ai-ultra to renew it"
+      fi
+    fi
+  fi
+  fetch_check=""
+  if [ -n "$json" ]; then
+    resets=$(read_json resetTime 2>/dev/null || true)
+    [ -z "$resets" ] || resets=$(epoch "$resets" 2>/dev/null || true)
+    [ "${resets:-0}" -gt 0 ] || resets=""
+    if rem_type=$(printf '%s' "$json" | plutil -type remainingPercentage - 2>/dev/null); then
+      case $rem_type in
+        integer | float) remaining=$(read_json remainingPercentage 2>/dev/null || true) ;;
+        *) remaining="" ;;
+      esac
+    elif [ -n "$resets" ] && [ "$resets" -gt "$now" ]; then
+      # Protocol Buffers JSON omits zero values: an active window with no remainingPercentage key has 0% left.
+      remaining=0
+    else
+      remaining=""
+    fi
+    if [ -n "$resets" ] && [ "$resets" -le "$now" ]; then
+      # A saved response whose monthly reset has passed cannot establish the new month's allowance.
+      add_window Monthly monthly "" "" bar ""
+    elif awk -v r="$remaining" 'BEGIN { exit !(r ~ /^([0-9]+(\.[0-9]*)?|\.[0-9]+)([eE][-+]?[0-9]+)?$/ && r + 0 <= 100) }'; then
+      used=$(awk -v r="$remaining" 'BEGIN { u = 100 - r; if (u < 0) u = 0; if (u > 100) u = 100; printf "%.2f", u }')
+      breakdown=""
+      if awk -v u="$used" 'BEGIN { exit !(u + 0 > 0) }'; then
+        model_count=$(read_json modelUsages 2>/dev/null || echo 0)
+        case $model_count in '' | *[!0-9]*) model_count=0 ;; esac
+        model_lines=""
+        nl='
+'
+        tab=$(printf '\t')
+        m=0
+        while [ "$m" -lt "$model_count" ]; do
+          mid=$(read_json "modelUsages.$m.modelId" 2>/dev/null || true)
+          mshare=$(read_json "modelUsages.$m.usedPercentage" 2>/dev/null || true)
+          m=$((m + 1))
+          if [ -z "$mid" ] || ! awk -v s="$mshare" 'BEGIN { exit !(s ~ /^([0-9]+(\.[0-9]*)?|\.[0-9]+)$/ && s + 0 > 0) }'; then
+            continue
+          fi
+          mpct=$(awk -v s="$mshare" 'BEGIN { printf "%.0f", s }')
+          mname=$(google_ai_ultra_model_name "$mid")
+          model_lines="${model_lines:+$model_lines$nl}$(printf '%s\t%s %s%%' "$mshare" "$mname" "$mpct")"
+        done
+        if [ -n "$model_lines" ]; then
+          shares=$(printf '%s\n' "$model_lines" | sort -t "$tab" -k1,1nr | cut -f2 | awk 'NF { printf "%s%s", (n++ ? ", " : ""), $0 }')
+          [ -z "$shares" ] || breakdown="Usage share: $shares"
+        fi
+      fi
+      add_window Monthly monthly "$used" "$resets" bar "$breakdown"
+    else
+      json="" note="Google AI Ultra reported no limits."
+    fi
+  fi
+  add_provider gemini Gemini "" ""
+fi
+
 if [ -z "$bar" ]; then
-  echo "${failures:-None of Claude Code, Codex and Antigravity is signed in on this Mac.}" >&2
+  echo "${failures:-None of Claude Code, Codex, Antigravity and Google AI Ultra is signed in on this Mac.}" >&2
   exit 1
 fi
 
-# Each provider's color: Claude's orange, OpenAI's green and Google's blue.
+# Each provider's color: Claude's orange, OpenAI's green, Google's blue and Gemini's violet.
 styles='"stale":{"opacity":0.55}'"$pace_styles"
-for brand in claude:D97757 codex:10A37F antigravity:4285F4; do
+for brand in claude:D97757 codex:10A37F antigravity:4285F4 gemini:8B6DF0; do
   styles="$styles,\"${brand%%:*}\":{\"foreground\":\"#${brand#*:}\",\"accent\":\"#${brand#*:}\"}"
 done
 

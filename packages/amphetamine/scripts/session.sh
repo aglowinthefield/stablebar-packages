@@ -4,7 +4,8 @@ set -e
 duration=$("$PACKAGE_DIR/scripts/duration.sh")
 
 remaining=-3
-if [ "$(osascript -e 'application "Amphetamine" is running')" = true ]; then
+# pgrep is cheaper than asking AppleScript whether Amphetamine runs.
+if pgrep -xq Amphetamine; then
   remaining=$(osascript -e 'tell application "Amphetamine" to session time remaining')
 fi
 icon=pill.fill
@@ -27,10 +28,18 @@ else
   durationLabel="${duration}m"; timedLabel="Keep awake for $duration min"; timedIcon=timer
 fi
 
+# Runs again as the minutes shown change during a timed session, otherwise after 30 seconds. Clicks
+# and the slider refresh it at once.
+interval=30
+if [ "$remaining" -gt 0 ]; then
+  change=$(((remaining - 1) % 60 + 2))
+  [ "$change" -ge "$interval" ] || interval=$change
+fi
+
 [ "$BAR_DISPLAY" = icon ] && text=""
 action=""
 if [ "$CLICK_ACTION" = toggle ]; then
   action=",\"onClick\":\"\\\"\$PACKAGE_DIR/scripts/control.sh\\\" toggle\""
 fi
-printf '{"text":"%s","icon":"%s","values":{"duration":%s},"fields":{"status":"%s","timedLabel":"%s","timedIcon":"%s","durationLabel":"%s"}%s}\n' \
-  "$text" "$icon" "$duration" "$status" "$timedLabel" "$timedIcon" "$durationLabel" "$action"
+printf '{"text":"%s","icon":"%s","values":{"duration":%s},"fields":{"status":"%s","timedLabel":"%s","timedIcon":"%s","durationLabel":"%s"},"interval":%s%s}\n' \
+  "$text" "$icon" "$duration" "$status" "$timedLabel" "$timedIcon" "$durationLabel" "$interval" "$action"

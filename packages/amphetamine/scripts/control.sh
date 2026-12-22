@@ -4,7 +4,7 @@ set -e
 selected=$("$PACKAGE_DIR/scripts/duration.sh")
 if [ "$1" = duration ]; then
   selected=$(printf '%.0f' "$VALUE")
-  printf '%s %s\n' "$DURATION" "$selected" > "$CONFIG_DIR/amphetamine-duration"
+  printf '%s %s\n' "$DURATION" "$selected" > "${STABLEBAR_STATE_DIR:-$CONFIG_DIR}/amphetamine-duration"
 fi
 
 osascript - "$1" "$selected" "$DISPLAY_SLEEP" <<'APPLESCRIPT'

@@ -1,13 +1,13 @@
 {
   "id": "ai-usage",
   "name": "AI usage",
-  "version": "1.6.2",
-  "description": "Shows your Claude Code, Codex and Antigravity limits in one widget, with reset countdowns and weekly pace, using the sign-ins those tools already keep and renewing an expired Claude Code sign-in with its CLI when installed. With Antigravity's CLI (agy) 1.5.22 or later installed, agy reports Antigravity's limits and keeps its sign-in current.",
+  "version": "1.7.0",
+  "description": "Shows your Claude Code, Codex, Antigravity and Google AI Ultra limits in one widget, with reset countdowns and pace, using the sign-ins those tools already keep and renewing an expired Claude Code sign-in with its CLI when installed. With Antigravity's CLI (agy) 1.5.22 or later installed, agy reports Antigravity's limits and keeps its sign-in current. With Pi installed, Pi keeps Google AI Ultra's sign-in current.",
   "author": "Seb-GRAF",
   "repository": "https://github.com/Seb-GRAF/stablebar-packages",
   "entry": "config.json",
   "screenshot": "preview.png",
-  "hosts": ["api.anthropic.com", "chatgpt.com", "aicode.googleapis.com", "daily-cloudcode-pa.googleapis.com", "oauth2.googleapis.com"],
+  "hosts": ["api.anthropic.com", "platform.claude.com", "chatgpt.com", "aicode.googleapis.com", "daily-cloudcode-pa.googleapis.com", "generativelanguage.googleapis.com", "oauth2.googleapis.com"],
   "settings": {
     "claude": {
       "type": "string", "title": "Claude", "default": "Session and week", "choices": ["Session and week", "Session", "Week", "Off"],
@@ -29,9 +29,13 @@
       "type": "string", "title": "Antigravity models", "default": "Gemini", "choices": ["Gemini", "Claude and GPT"],
       "description": "Antigravity's models share limits in groups. The bar shows this group's limits; the popup shows every group."
     },
+    "googleAiUltra": {
+      "type": "string", "title": "Google AI Ultra", "default": "Month", "choices": ["Month", "Off"],
+      "description": "Shows your Google AI Ultra monthly allowance from Pi's sign-in; Off hides Google AI Ultra."
+    },
     "layout": {
       "type": "string", "title": "Layout", "default": "Stacked", "choices": ["Stacked", "One line"],
-      "description": "Stacked puts the week under the session. One line labels them 5h and W."
+      "description": "Stacked puts the week under the session. One line labels them 5h, W and M."
     },
     "meters": { "type": "string", "title": "Meters", "default": "Show", "choices": ["Show", "Hide"] },
     "percentages": { "type": "string", "title": "Percentages", "default": "Show", "choices": ["Show", "Hide"] },

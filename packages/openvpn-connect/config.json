@@ -57,7 +57,7 @@
       "type": "script",
       "position": "right",
       "command": "\"$PACKAGE_DIR/scripts/status.sh\"",
-      "interval": 5,
+      "interval": 30,
       "events": ["AppleInterfaceThemeChangedNotification"],
       "environment": {
         "QUICK_CONNECT": "@setting.quickConnect",
@@ -81,6 +81,8 @@
       },
       "popup": {
         "dismissOnAction": false,
+        "onOpen": "\"$PACKAGE_DIR/scripts/status.sh\" open",
+        "onClose": "\"$PACKAGE_DIR/scripts/status.sh\" close",
         "style": {"width": 300, "paddingHorizontal": 12, "paddingVertical": 12, "spacing": 6},
         "layout": {
           "type": "column",
