@@ -361,32 +361,39 @@ account_done() {
 # for 15 minutes when that doesn't work, such as when Claude Code isn't installed or is signed out.
 renew_claude_signin() {
   refresh_wait="${saved%.json}-refresh-wait"
-  if [ -f "$refresh_wait" ] && [ "$now" -lt "$(cat "$refresh_wait")" ]; then
+  wait_until=$(cat "$refresh_wait" 2>/dev/null || true)
+  case $wait_until in *[!0-9]*) wait_until="" ;; esac
+  if [ -n "$wait_until" ] && [ "$now" -lt "$wait_until" ]; then
     return 1
   fi
   cli=$(find_cli claude 2>/dev/null || true)
+  if [ -z "$cli" ]; then
+    echo $((now + 900)) > "$refresh_wait"
+    return 1
+  fi
+  # At most 6 seconds of the time left, so that a Claude Code that hangs never stalls the widget.
+  # If too little time is left to try, skip without backing off so the next run can try.
+  left=$((deadline - $(date +%s)))
+  if [ "$left" -lt 5 ]; then
+    return 1
+  fi
   set -- env -u CLAUDE_CONFIG_DIR
   [ -z "$claude_folder" ] || set -- env CLAUDE_CONFIG_DIR="$claude_folder"
-  # At most 6 seconds of the time left, so that a Claude Code that hangs never stalls the widget.
-  left=$((deadline - $(date +%s)))
-  run_status=1
-  if [ -n "$cli" ] && [ "$left" -ge 5 ]; then
-    cap=$((left - 2))
-    [ "$cap" -le 6 ] || cap=6
-    run_capped "$cap" /dev/null "$@" DISABLE_AUTOUPDATER=1 "$cli" doctor
-  fi
-  if [ "$run_status" = 0 ]; then
-    renewed=$(security find-generic-password -s "$credentials" -w 2>/dev/null || true)
-    new_token=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.accessToken raw -o - - 2>/dev/null || true)
-    new_expires=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.expiresAt raw -o - - 2>/dev/null || true)
-    case $new_expires in '' | *[!0-9]*) new_expires=0 ;; esac
-    if [ -n "$new_token" ] && [ $((new_expires / 1000)) -gt "$now" ]; then
-      json=$renewed
-      token=$new_token
-      expires=$new_expires
-      rm -f "$refresh_wait"
-      return 0
-    fi
+  cap=$((left - 2))
+  [ "$cap" -le 6 ] || cap=6
+  run_capped "$cap" /dev/null "$@" DISABLE_AUTOUPDATER=1 "$cli" doctor
+  # Read the Keychain item back whatever `doctor` returned: it can renew the token and still exit
+  # non-zero or hit the 6-second cap, and the token and expiry below already show whether it worked.
+  renewed=$(security find-generic-password -s "$credentials" -w 2>/dev/null || true)
+  new_token=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.accessToken raw -o - - 2>/dev/null || true)
+  new_expires=$(printf '%s' "$renewed" | plutil -extract claudeAiOauth.expiresAt raw -o - - 2>/dev/null || true)
+  case $new_expires in '' | *[!0-9]*) new_expires=0 ;; esac
+  if [ -n "$new_token" ] && [ $((new_expires / 1000)) -gt "$now" ]; then
+    json=$renewed
+    token=$new_token
+    expires=$new_expires
+    rm -f "$refresh_wait"
+    return 0
   fi
   echo $((now + 900)) > "$refresh_wait"
   return 1
@@ -401,13 +408,13 @@ claude_resets() {
 # Reads the usage of the Claude Code account whose Keychain sign-in is in $json.
 claude_usage() {
   token=$(read_json claudeAiOauth.accessToken 2>/dev/null || true)
-  plan=$(read_json claudeAiOauth.subscriptionType 2>/dev/null || true)
   expires=$(read_json claudeAiOauth.expiresAt 2>/dev/null || true)
   # An expiry that's missing or not a number is unknown: the request then tells whether it still works.
   case $expires in *[!0-9]*) expires="" ;; esac
   if [ -n "$token" ] && [ -n "$expires" ] && [ $((expires / 1000)) -le "$now" ]; then
     renew_claude_signin || true
   fi
+  plan=$(read_json claudeAiOauth.subscriptionType 2>/dev/null || true)
   # A sign-in without a token, such as one the Keychain gave back damaged, is a note, not a failure.
   if [ -z "$token" ]; then
     json="" note="StableBar couldn't read Claude Code's sign-in from the Keychain."
