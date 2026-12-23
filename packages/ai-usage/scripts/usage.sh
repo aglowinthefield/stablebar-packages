@@ -658,8 +658,11 @@ codex_cli_usage() {
   account=$(read_json result.account.type 2>/dev/null || true)
   if [ -z "$account" ] && read_json result >/dev/null 2>&1; then
     signed_out=true
+    # The saved limits were the signed-out account's, so a later failure must not bring them back.
+    rm -f "$saved"
     json="" note="Codex isn't signed in on this Mac. Sign in to Codex to see its limits."
   elif [ -n "$account" ] && [ "$account" != chatgpt ]; then
+    rm -f "$saved"
     json="" note="Codex isn't signed in with a ChatGPT account, so it has no plan limits to show."
   elif [ "$run_status" = 124 ]; then
     use_saved "Codex's CLI (codex) took too long to answer"
