@@ -38,7 +38,7 @@ Add a `README.md` to the folder when the package needs setup outside StableBar, 
 
 `screenshot` points to a preview of what the package shows in the bar, which the README shows in the package list. StableBar draws its own preview from the package instead. Match the existing previews: 520 × 144 pixels, the widget centered on a plain background, with sample data and nothing personal. CI checks that the preview is a PNG or JPEG inside the package, of that size.
 
-A widget package that runs scripts also needs a `sample.json` beside `package.json`, with what each script would print in one or more states. StableBar draws the widget and its popup from it, in the user's own look, before it's installed; without it, they show dashes. [Sample data for the preview](https://github.com/stablebox/StableBar/blob/main/docs/packages.md#sample-data-for-the-preview) describes the file, and CI checks it with `--inspect-package`.
+A widget package whose widgets or providers show a script's output also needs a `sample.json` beside `package.json`, with what each of them would print in one or more states. Scripts that only do something, such as a click's, don't belong in it. StableBar draws the widget and its popup from it, in the user's own look, before it's installed; without it, they show dashes. [Sample data for the preview](https://github.com/stablebox/StableBar/blob/main/docs/packages.md#sample-data-for-the-preview) describes the file, and CI checks it with `--inspect-package`.
 
 ### Files
 
