@@ -1,7 +1,7 @@
 {
   "id": "tunnelblick",
   "name": "Tunnelblick",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shows whether Tunnelblick is connected, connecting or disconnected. Click it to connect or disconnect each VPN, or open Tunnelblick's menu.",
   "author": "Seb-GRAF",
   "repository": "https://github.com/Seb-GRAF/stablebar-packages",

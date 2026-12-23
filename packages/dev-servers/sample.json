@@ -1,0 +1,53 @@
+{
+  "states": [
+    {
+      "name": "Running",
+      "outputs": {
+        "dev-servers": {
+          "text": "4",
+          "icon": "server.rack",
+          "fields": {"hint": ""},
+          "lists": {
+            "servers": [
+              {
+                "address": "localhost:3000",
+                "process": "node · PID 48213",
+                "link": "http://localhost:3000",
+                "stop": "\"$PACKAGE_DIR/scripts/stop.sh\" '48213' '3000'"
+              },
+              {
+                "address": "localhost:5173",
+                "process": "node · PID 48377",
+                "link": "http://localhost:5173",
+                "stop": "\"$PACKAGE_DIR/scripts/stop.sh\" '48377' '5173'"
+              },
+              {
+                "address": "localhost:5432",
+                "process": "storefront-db-1 · container",
+                "link": "http://localhost:5432",
+                "stop": "\"$PACKAGE_DIR/scripts/stop.sh\" '1187' '5432' '4f9c1e27b8d34a6c9e0f12ab57cd38e96b0a4d71c25e83f6a9d0b17c42e5f830' 'unix:///Users/alex/.orbstack/run/docker.sock'"
+              },
+              {
+                "address": "localhost:8000",
+                "process": "Python · PID 52011",
+                "link": "http://localhost:8000",
+                "stop": "\"$PACKAGE_DIR/scripts/stop.sh\" '52011' '8000'"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "None",
+      "outputs": {
+        "dev-servers": {
+          "text": "0",
+          "icon": "server.rack",
+          "fields": {"hint": "No listening ports in this range."},
+          "lists": {"servers": []}
+        }
+      }
+    }
+  ]
+}

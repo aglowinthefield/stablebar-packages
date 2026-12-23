@@ -1,0 +1,49 @@
+{
+  "focus": "bar",
+  "states": [
+    {
+      "name": "Unread",
+      "outputs": {
+        "dock-badges": {
+          "text": "13",
+          "icon": "app.badge",
+          "fields": {"total": "13", "hint": "Total counts numeric badges."},
+          "lists": {
+            "apps": [
+              {"app": "Mail", "bundle": "com.apple.mail", "path": "/System/Applications/Mail.app", "badge": "8"},
+              {"app": "Slack", "bundle": "com.tinyspeck.slackmacgap", "path": "/Applications/Slack.app", "badge": "3"},
+              {
+                "app": "Messages",
+                "bundle": "com.apple.MobileSMS",
+                "path": "/System/Applications/Messages.app",
+                "badge": "2"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "All read",
+      "outputs": {
+        "dock-badges": {
+          "text": "0",
+          "icon": "app.badge",
+          "fields": {"total": "0", "hint": "Total counts numeric badges."},
+          "lists": {
+            "apps": [
+              {"app": "Mail", "bundle": "com.apple.mail", "path": "/System/Applications/Mail.app", "badge": "0"},
+              {"app": "Slack", "bundle": "com.tinyspeck.slackmacgap", "path": "/Applications/Slack.app", "badge": "0"},
+              {
+                "app": "Messages",
+                "bundle": "com.apple.MobileSMS",
+                "path": "/System/Applications/Messages.app",
+                "badge": "0"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
