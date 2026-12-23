@@ -594,6 +594,14 @@ codex_answer() {
   grep -m 1 "\"id\":\"$1\"" "$saved.part" 2>/dev/null || true
 }
 
+# Waits for the answer to request $1, for at most $waits fifths of a second, and takes them off $waits.
+await_codex_answer() {
+  while [ "$waits" -gt 0 ] && [ -z "$(codex_answer "$1")" ]; do
+    sleep 0.2
+    waits=$((waits - 1))
+  done
+}
+
 # Sets $json to Codex's limits as its app server reports them, saving them in $saved. Codex renews its
 # own sign-in. When it can't answer, $json is the response an earlier run saved, if any, and $note says
 # why. $signed_out is whether Codex says that nobody is signed in. $data_time is when the limits were fetched.
@@ -614,21 +622,20 @@ codex_cli_usage() {
   [ "$share" -ge 3 ] || share=3
   [ "$share" -le 12 ] || share=12
   : > "$saved.part"
-  # The app server stops at the end of its input, answered or not, so the input stays open until both
-  # answers are there.
+  # The app server takes requests once it has answered initialize. It stops at the end of its input,
+  # answered or not, so the input stays open until both answers are there.
   requests=$(mktemp -d "${TMPDIR:-/tmp}/ai-usage.XXXXXX")
   mkfifo "$requests/input"
   {
+    waits=$((share * 5))
+    printf '%s\n' '{"id":"start","method":"initialize","params":{"clientInfo":{"name":"stablebar","version":"1"}}}'
+    await_codex_answer start
     printf '%s\n' \
-      '{"id":"start","method":"initialize","params":{"clientInfo":{"name":"stablebar","version":"1"}}}' \
       '{"method":"initialized"}' \
       '{"id":"account","method":"account/read","params":{}}' \
       '{"id":"limits","method":"account/rateLimits/read"}'
-    waits=0
-    while [ "$waits" -lt $((share * 5)) ] && { [ -z "$(codex_answer account)" ] || [ -z "$(codex_answer limits)" ]; }; do
-      sleep 0.2
-      waits=$((waits + 1))
-    done
+    await_codex_answer account
+    await_codex_answer limits
   } >"$requests/input" 2>/dev/null &
   requests_pid=$!
   run_input="$requests/input"
