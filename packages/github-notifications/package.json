@@ -1,7 +1,7 @@
 {
   "id": "github-notifications",
   "name": "GitHub notifications",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "description": "Shows your unread GitHub notification count and lists the latest ones, each opening on GitHub.",
   "author": "Seb-GRAF",
   "repository": "https://github.com/Seb-GRAF/stablebar-packages",

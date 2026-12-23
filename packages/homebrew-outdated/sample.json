@@ -1,0 +1,46 @@
+{
+  "states": [
+    {
+      "name": "A few",
+      "outputs": {
+        "homebrew-outdated": {
+          "text": "5",
+          "icon": "shippingbox",
+          "fields": {"summary": "5 outdated"},
+          "lists": {
+            "outdated": [
+              {"name": "ffmpeg", "versions": "8.0.1 → 8.0.2"},
+              {"name": "gh", "versions": "2.91.0 → 2.92.0"},
+              {"name": "git", "versions": "2.55.1 → 2.56.0"},
+              {"name": "node", "versions": "26.3.1 → 26.4.0"},
+              {"name": "visual-studio-code", "versions": "1.118.1 → 1.119.0"}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "After a while",
+      "outputs": {
+        "homebrew-outdated": {
+          "text": "9",
+          "icon": "shippingbox",
+          "fields": {"summary": "9 outdated"},
+          "lists": {
+            "outdated": [
+              {"name": "ffmpeg", "versions": "8.0.1 → 8.0.2"},
+              {"name": "gh", "versions": "2.91.0 → 2.92.0"},
+              {"name": "git", "versions": "2.55.1 → 2.56.0"},
+              {"name": "node", "versions": "26.3.1 → 26.4.0"},
+              {"name": "python@3.15", "versions": "3.15.0 → 3.15.1"},
+              {"name": "ripgrep", "versions": "15.1.0 → 15.2.0"},
+              {"name": "firefox", "versions": "145.0.1 → 146.0"},
+              {"name": "slack", "versions": "4.47.65 → 4.47.69"},
+              {"name": "visual-studio-code", "versions": "1.118.1 → 1.119.0"}
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

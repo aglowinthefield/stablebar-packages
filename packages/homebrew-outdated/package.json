@@ -1,7 +1,7 @@
 {
   "id": "homebrew-outdated",
   "name": "Homebrew outdated",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Shows how many Homebrew formulae and casks are outdated, and lists them.",
   "author": "Seb-GRAF",
   "repository": "https://github.com/Seb-GRAF/stablebar-packages",

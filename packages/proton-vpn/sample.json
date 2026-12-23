@@ -1,0 +1,27 @@
+{
+  "states": [
+    {
+      "name": "Connected",
+      "outputs": {
+        "proton-vpn": {
+          "text": "",
+          "fields": {"symbol": "checkmark.shield.fill"},
+          "state": "active",
+          "tooltip": "Proton VPN connected"
+        }
+      }
+    },
+    {
+      "name": "Connecting",
+      "outputs": {
+        "proton-vpn": {"text": "", "fields": {"symbol": "shield.lefthalf.filled"}, "state": "", "tooltip": "Proton VPN connecting…"}
+      }
+    },
+    {
+      "name": "Disconnected",
+      "outputs": {
+        "proton-vpn": {"text": "", "fields": {"symbol": "shield"}, "state": "muted", "tooltip": "Proton VPN disconnected"}
+      }
+    }
+  ]
+}

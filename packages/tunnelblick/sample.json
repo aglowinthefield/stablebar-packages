@@ -1,0 +1,103 @@
+{
+  "states": [
+    {
+      "name": "Connected",
+      "outputs": {
+        "tunnelblick": {
+          "text": "",
+          "icon": "lock.shield.fill",
+          "tooltip": "Connected to Office",
+          "fields": {
+            "quickName": "Office",
+            "quickState": "Connected",
+            "quickSymbol": "lock.shield.fill",
+            "quickAction": "Disconnect",
+            "quickToggle": "\"$PACKAGE_DIR/scripts/control.sh\" Disconnect 'Office'"
+          },
+          "lists": {
+            "configurations": [
+              {
+                "name": "AWS staging",
+                "state": "Disconnected",
+                "symbol": "shield.slash",
+                "toggle": "\"$PACKAGE_DIR/scripts/control.sh\" Connect 'AWS staging'"
+              },
+              {
+                "name": "Home NAS",
+                "state": "Disconnected",
+                "symbol": "shield.slash",
+                "toggle": "\"$PACKAGE_DIR/scripts/control.sh\" Connect 'Home NAS'"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Connecting",
+      "outputs": {
+        "tunnelblick": {
+          "text": "",
+          "icon": "shield.lefthalf.filled",
+          "tooltip": "Connecting",
+          "fields": {
+            "quickName": "Office",
+            "quickState": "Disconnected",
+            "quickSymbol": "shield.slash",
+            "quickAction": "Connect",
+            "quickToggle": "\"$PACKAGE_DIR/scripts/control.sh\" Connect 'Office'"
+          },
+          "lists": {
+            "configurations": [
+              {
+                "name": "AWS staging",
+                "state": "Disconnected",
+                "symbol": "shield.slash",
+                "toggle": "\"$PACKAGE_DIR/scripts/control.sh\" Connect 'AWS staging'"
+              },
+              {
+                "name": "Home NAS",
+                "state": "Connecting",
+                "symbol": "shield.lefthalf.filled",
+                "toggle": "\"$PACKAGE_DIR/scripts/control.sh\" Disconnect 'Home NAS'"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Disconnected",
+      "outputs": {
+        "tunnelblick": {
+          "text": "",
+          "icon": "shield.slash",
+          "tooltip": "Disconnected",
+          "fields": {
+            "quickName": "Office",
+            "quickState": "Disconnected",
+            "quickSymbol": "shield.slash",
+            "quickAction": "Connect",
+            "quickToggle": "\"$PACKAGE_DIR/scripts/control.sh\" Connect 'Office'"
+          },
+          "lists": {
+            "configurations": [
+              {
+                "name": "AWS staging",
+                "state": "Disconnected",
+                "symbol": "shield.slash",
+                "toggle": "\"$PACKAGE_DIR/scripts/control.sh\" Connect 'AWS staging'"
+              },
+              {
+                "name": "Home NAS",
+                "state": "Disconnected",
+                "symbol": "shield.slash",
+                "toggle": "\"$PACKAGE_DIR/scripts/control.sh\" Connect 'Home NAS'"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ]
+}

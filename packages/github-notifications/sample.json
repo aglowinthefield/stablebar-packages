@@ -1,0 +1,46 @@
+{
+  "states": [
+    {
+      "name": "Unread",
+      "outputs": {
+        "github-notifications": {
+          "text": "5",
+          "icon": "bell",
+          "lists": {
+            "notifications": [
+              {
+                "repository": "stablebox/StableBar",
+                "title": "Keep the clock visible on a notched display",
+                "link": "https://github.com/stablebox/StableBar/pull/1412"
+              },
+              {
+                "repository": "stablebox/StableBar",
+                "title": "Workspaces flicker when switching Spaces",
+                "link": "https://github.com/stablebox/StableBar/issues/1408"
+              },
+              {
+                "repository": "stablebox/stablebar-packages",
+                "title": "feat: add a Pomodoro package",
+                "link": "https://github.com/stablebox/stablebar-packages/pull/97"
+              },
+              {
+                "repository": "northwind/storefront",
+                "title": "Checkout fails with a gift card in the cart",
+                "link": "https://github.com/northwind/storefront/issues/2231"
+              },
+              {
+                "repository": "northwind/api",
+                "title": "Cache product images at the edge",
+                "link": "https://github.com/northwind/api/pull/884"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Caught up",
+      "outputs": {"github-notifications": {"text": "0", "icon": "bell", "lists": {"notifications": []}}}
+    }
+  ]
+}

@@ -1,0 +1,91 @@
+{
+  "states": [
+    {
+      "name": "Connected",
+      "outputs": {
+        "tailscale": {
+          "text": "",
+          "icon": "circle.grid.3x3.fill",
+          "state": "active",
+          "tooltip": "Connected · 100.101.42.7",
+          "fields": {
+            "symbol": "circle.grid.3x3.fill",
+            "status": "Connected",
+            "action": "Disconnect",
+            "toggle": "\"$PACKAGE_DIR/scripts/tailscale.sh\" down",
+            "ip": "100.101.42.7",
+            "exitNode": "home-nas",
+            "devices": "6",
+            "dns": "true",
+            "routes": "false",
+            "incoming": "true",
+            "lanAccess": "true"
+          },
+          "lists": {
+            "exitNodes": [
+              {"name": "None", "symbol": "circle", "select": "\"$PACKAGE_DIR/scripts/tailscale.sh\" set --exit-node="},
+              {
+                "name": "home-nas",
+                "symbol": "checkmark.circle.fill",
+                "select": "\"$PACKAGE_DIR/scripts/tailscale.sh\" set --exit-node=100.71.203.9"
+              }
+            ],
+            "devices": [
+              {
+                "name": "alex-iphone",
+                "ip": "100.88.14.52",
+                "symbol": "circle.fill",
+                "copy": "printf %s 100.88.14.52 | pbcopy"
+              },
+              {
+                "name": "home-nas",
+                "ip": "100.71.203.9",
+                "symbol": "circle.fill",
+                "copy": "printf %s 100.71.203.9 | pbcopy"
+              },
+              {
+                "name": "macbook-air",
+                "ip": "100.102.61.18",
+                "symbol": "circle",
+                "copy": "printf %s 100.102.61.18 | pbcopy"
+              },
+              {
+                "name": "pi-hole",
+                "ip": "100.64.37.120",
+                "symbol": "circle.fill",
+                "copy": "printf %s 100.64.37.120 | pbcopy"
+              },
+              {
+                "name": "vps-frankfurt",
+                "ip": "100.115.8.77",
+                "symbol": "circle.fill",
+                "copy": "printf %s 100.115.8.77 | pbcopy"
+              },
+              {"name": "work-mbp", "ip": "100.93.150.4", "symbol": "circle", "copy": "printf %s 100.93.150.4 | pbcopy"}
+            ]
+          },
+          "interval": 5
+        }
+      }
+    },
+    {
+      "name": "Disconnected",
+      "outputs": {
+        "tailscale": {
+          "text": "",
+          "icon": "circle.grid.3x3",
+          "state": "muted",
+          "tooltip": "Disconnected",
+          "fields": {
+            "symbol": "circle.grid.3x3",
+            "status": "Disconnected",
+            "action": "Connect",
+            "toggle": "\"$PACKAGE_DIR/scripts/tailscale.sh\" up"
+          },
+          "lists": {},
+          "interval": 5
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "states": [
+    {
+      "name": "Sunny",
+      "outputs": {
+        "weather": {
+          "text": "17°C",
+          "tooltip": "Sunny",
+          "fields": {"place": "Zurich", "condition": "Sunny"},
+          "lists": {
+            "details": [
+              {"label": "Feels like", "value": "17°C"},
+              {"label": "Humidity", "value": "58%"},
+              {"label": "Wind", "value": "7 km/h NE"},
+              {"label": "High", "value": "19°C"},
+              {"label": "Low", "value": "8°C"}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Rain",
+      "outputs": {
+        "weather": {
+          "text": "11°C",
+          "tooltip": "Light rain shower",
+          "fields": {"place": "Zurich", "condition": "Light rain shower"},
+          "lists": {
+            "details": [
+              {"label": "Feels like", "value": "9°C"},
+              {"label": "Humidity", "value": "87%"},
+              {"label": "Wind", "value": "17 km/h WSW"},
+              {"label": "High", "value": "13°C"},
+              {"label": "Low", "value": "7°C"}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "Snow",
+      "outputs": {
+        "weather": {
+          "text": "-2°C",
+          "tooltip": "Light snow",
+          "fields": {"place": "Zurich", "condition": "Light snow"},
+          "lists": {
+            "details": [
+              {"label": "Feels like", "value": "-6°C"},
+              {"label": "Humidity", "value": "92%"},
+              {"label": "Wind", "value": "12 km/h NE"},
+              {"label": "High", "value": "0°C"},
+              {"label": "Low", "value": "-4°C"}
+            ]
+          }
+        }
+      }
+    }
+  ]
+}
