@@ -443,12 +443,33 @@ if $show_claude; then
   fi
 fi
 
+# Finds Codex's CLI (`codex`), also where the bar's PATH doesn't reach.
+find_codex_cli() {
+  for candidate in \
+    "$(command -v codex 2>/dev/null || true)" \
+    "$HOME/.local/bin/codex" \
+    /opt/homebrew/bin/codex \
+    /usr/local/bin/codex; do
+    [ -n "$candidate" ] && [ -x "$candidate" ] || continue
+    printf '%s' "$candidate"
+    return 0
+  done
+  return 1
+}
+
+# Codex keeps its sign-in in auth.json or, as cli_auth_credentials_store in its settings can choose, in
+# the Keychain, in a form only Codex reads. Without the file, the widget asks Codex's CLI for the limits.
+codex_cli=""
 if $show_codex && [ ! -f "$HOME/.codex/auth.json" ]; then
-  if ! $both; then
+  # Codex makes its folder when it first runs, so without one there's no sign-in to ask about.
+  if [ -d "${CODEX_HOME:-$HOME/.codex}" ]; then
+    codex_cli=$(find_codex_cli || true)
+  fi
+  if [ -z "$codex_cli" ] && ! $both; then
     echo "Codex isn't signed in on this Mac. Sign in to Codex to see its limits." >&2
     exit 1
   fi
-  show_codex=false
+  [ -n "$codex_cli" ] || show_codex=false
 fi
 
 # Reads Antigravity's Google sign-in from the Keychain, decoding go-keyring-base64 if present.
@@ -497,13 +518,14 @@ has_usage_command() {
   printf '%s' "$version" | awk -F. '{ exit !($1 > 1 || ($1 == 1 && ($2 > 5 || ($2 == 5 && $3 >= 22)))) }'
 }
 
-# Runs a command from /, with nothing on its input, its output in file $2, for at most $1 seconds.
-# $run_status is its exit status, or 124 when it ran out of time and was stopped. The function's error
+# Runs a command from /, with nothing on its input or what $run_input names, its output in file $2, for at
+# most $1 seconds. $run_status is its exit status, or 124 when it ran out of time and was stopped. The function's error
 # output goes nowhere, so that the shell's own "Terminated" line stays out of the widget's.
+run_input=""
 run_capped() {
   cap=$1 out=$2
   shift 2
-  (cd / && exec "$@") </dev/null >"$out" 2>/dev/null &
+  (cd / && exec "$@") <"${run_input:-/dev/null}" >"$out" 2>/dev/null &
   run_pid=$!
   ticks=0
   while kill -0 "$run_pid" 2>/dev/null && [ "$ticks" -lt $((cap * 5)) ]; do
@@ -565,6 +587,93 @@ antigravity_cli_usage() {
     reason="Antigravity's CLI (agy) couldn't get its limits; run agy to check its sign-in"
   fi
   use_saved "$reason"
+}
+
+# The line of Codex's app server that answers request $1, or nothing when it hasn't.
+codex_answer() {
+  grep -m 1 "\"id\":\"$1\"" "$saved.part" 2>/dev/null || true
+}
+
+# Sets $json to Codex's limits as its app server reports them, saving them in $saved. Codex renews its
+# own sign-in. When it can't answer, $json is the response an earlier run saved, if any, and $note says
+# why. $signed_out is whether Codex says that nobody is signed in. $data_time is when the limits were fetched.
+codex_cli_usage() {
+  # A response from the last minute is still current, as in fetch.
+  if [ -f "$saved" ] && [ $((now - $(stat -f %m "$saved"))) -lt 60 ]; then
+    json=$(cat "$saved")
+    data_time=$(stat -f %m "$saved")
+    note=""
+    return
+  fi
+  left=$((deadline - $(date +%s)))
+  if [ "$left" -lt 3 ]; then
+    use_saved "There was no time left to ask Codex's CLI (codex)"
+    return
+  fi
+  share=$((left / pending))
+  [ "$share" -ge 3 ] || share=3
+  [ "$share" -le 12 ] || share=12
+  : > "$saved.part"
+  # The app server stops at the end of its input, answered or not, so the input stays open until both
+  # answers are there.
+  requests=$(mktemp -d "${TMPDIR:-/tmp}/ai-usage.XXXXXX")
+  mkfifo "$requests/input"
+  {
+    printf '%s\n' \
+      '{"id":"start","method":"initialize","params":{"clientInfo":{"name":"stablebar","version":"1"}}}' \
+      '{"method":"initialized"}' \
+      '{"id":"account","method":"account/read","params":{}}' \
+      '{"id":"limits","method":"account/rateLimits/read"}'
+    waits=0
+    while [ "$waits" -lt $((share * 5)) ] && { [ -z "$(codex_answer account)" ] || [ -z "$(codex_answer limits)" ]; }; do
+      sleep 0.2
+      waits=$((waits + 1))
+    done
+  } >"$requests/input" 2>/dev/null &
+  requests_pid=$!
+  run_input="$requests/input"
+  # A codex that npm installed needs the node beside it.
+  run_capped "$share" "$saved.part" env PATH="$(dirname "$codex_cli"):$PATH" "$codex_cli" app-server
+  run_input=""
+  kill "$requests_pid" 2>/dev/null || true
+  wait "$requests_pid" 2>/dev/null || true
+  rm -rf "$requests"
+  json=$(codex_answer limits)
+  if read_json result.rateLimits >/dev/null 2>&1; then
+    printf '%s\n' "$json" > "$saved.part"
+    mv "$saved.part" "$saved"
+    data_time=$now
+    note=""
+    return
+  fi
+  json=$(codex_answer account)
+  rm -f "$saved.part"
+  account=$(read_json result.account.type 2>/dev/null || true)
+  if [ -z "$account" ] && read_json result >/dev/null 2>&1; then
+    signed_out=true
+    json="" note="Codex isn't signed in on this Mac. Sign in to Codex to see its limits."
+  elif [ -n "$account" ] && [ "$account" != chatgpt ]; then
+    json="" note="Codex isn't signed in with a ChatGPT account, so it has no plan limits to show."
+  elif [ "$run_status" = 124 ]; then
+    use_saved "Codex's CLI (codex) took too long to answer"
+  else
+    use_saved "Codex's CLI (codex) couldn't get its limits; run codex to check its sign-in"
+  fi
+}
+
+# Reads window $1, primary or secondary, of Codex's limits: its $length in seconds, or nothing when there's
+# no such window, and its share $used and when it $resets.
+codex_window() {
+  if [ -n "$codex_cli" ]; then
+    length=$(read_json "result.rateLimits.$1.windowDurationMins" 2>/dev/null || true)
+    [ -z "$length" ] || length=$((length * 60))
+    used=$(read_json "result.rateLimits.$1.usedPercent" 2>/dev/null || true)
+    resets=$(read_json "result.rateLimits.$1.resetsAt" 2>/dev/null || true)
+  else
+    length=$(read_json "rate_limit.$1_window.limit_window_seconds" 2>/dev/null || true)
+    used=$(read_json "rate_limit.$1_window.used_percent" 2>/dev/null || true)
+    resets=$(read_json "rate_limit.$1_window.reset_at" 2>/dev/null || true)
+  fi
 }
 
 # Antigravity's CLI (agy), from 1.5.22, reports the limits itself and renews its own sign-in. Without
@@ -658,33 +767,36 @@ END
 if $show_codex; then
   provider=Codex app=Codex brand=codex host=chatgpt.com saved="$state_dir/ai-usage-codex.json"
   limits=$CODEX
-  json=$(cat "$HOME/.codex/auth.json")
-  token=$(read_json tokens.access_token 2>/dev/null || true)
-  account=$(read_json tokens.account_id 2>/dev/null || true)
-  # Signed in with an API key instead of a ChatGPT account, Codex has no plan limits to show.
-  if [ -z "$token" ] || [ -z "$account" ]; then
-    json="" note="Codex isn't signed in with a ChatGPT account, so it has no plan limits to show."
+  signed_out=false
+  if [ -n "$codex_cli" ]; then
+    saved="$state_dir/ai-usage-codex-cli.json"
+    codex_cli_usage
   else
-    fetch "https://chatgpt.com/backend-api/wham/usage" <<END
+    json=$(cat "$HOME/.codex/auth.json")
+    token=$(read_json tokens.access_token 2>/dev/null || true)
+    account=$(read_json tokens.account_id 2>/dev/null || true)
+    # Signed in with an API key instead of a ChatGPT account, Codex has no plan limits to show.
+    if [ -z "$token" ] || [ -z "$account" ]; then
+      json="" note="Codex isn't signed in with a ChatGPT account, so it has no plan limits to show."
+    else
+      fetch "https://chatgpt.com/backend-api/wham/usage" <<END
 Authorization: Bearer $token
 ChatGPT-Account-Id: $account
 END
+    fi
   fi
   plan=""
   if [ -n "$json" ]; then
-    plan=$(read_json plan_type)
-    for window in primary_window secondary_window; do
-      length=$(read_json "rate_limit.$window.limit_window_seconds" 2>/dev/null || true)
-      if [ -n "$length" ] && [ "$length" -ge 86400 ] \
-        && spent "$(read_json "rate_limit.$window.used_percent")" "$(read_json "rate_limit.$window.reset_at" 2>/dev/null || true)"; then
+    plan=$(read_json plan_type 2>/dev/null || read_json result.rateLimits.planType 2>/dev/null || true)
+    for window in primary secondary; do
+      codex_window "$window"
+      if [ -n "$length" ] && [ "$length" -ge 86400 ] && spent "$used" "$resets"; then
         week_spent=true
       fi
     done
-    for window in primary_window secondary_window; do
-      length=$(read_json "rate_limit.$window.limit_window_seconds" 2>/dev/null || true)
+    for window in primary secondary; do
+      codex_window "$window"
       [ -n "$length" ] || continue
-      used=$(read_json "rate_limit.$window.used_percent")
-      resets=$(read_json "rate_limit.$window.reset_at")
       if [ "$length" -lt 86400 ]; then
         add_window Session session "$used" "$resets"
       else
@@ -692,7 +804,12 @@ END
       fi
     done
   fi
-  add_provider codex Codex https://chatgpt.com/codex/settings/usage ""
+  # With other providers on, a signed-out Codex hides, as without its CLI.
+  if $signed_out && $both; then
+    account_done
+  else
+    add_provider codex Codex https://chatgpt.com/codex/settings/usage ""
+  fi
 fi
 
 # Antigravity groups the models that share limits, such as Gemini Models and Claude and GPT models,
